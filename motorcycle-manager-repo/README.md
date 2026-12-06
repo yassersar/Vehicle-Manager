@@ -33,6 +33,33 @@ python3 -m http.server 8080
 3. بعد از هر push، workflow در `.github/workflows/pages.yml` پوشه‌ی `web/` را منتشر می‌کند. آدرس نهایی معمولاً `https://USERNAME.github.io/REPO/` است.
 4. روی گوشی با Chrome یا Safari باز کنید و «افزودن به صفحه‌ی اصلی» را بزنید.
 
+## ساخت فایل APK اندروید
+
+نسخه‌ی اندروید یک پوسته‌ی نیتیو (WebView) است که همان فایل‌های `web/` را داخل خودش دارد و کامل آفلاین کار می‌کند.
+
+**با GitHub Actions (بدون نصب چیزی):**
+
+1. کد را روی شاخه‌ی `main` push کنید یا از تب Actions دستی اجرا کنید (`Android APK` ← Run workflow).
+2. در پایان اجرا، فایل `motorcycle-manager.apk` از بخش **Artifacts** همان اجرا دانلود می‌شود.
+
+بدون secret هم APK ساخته و امضا می‌شود، اما با کلید موقت؛ یعنی هر بار build تازه، امضای متفاوتی دارد و نسخه‌ی جدید روی نسخه‌ی نصب‌شده به‌روزرسانی نمی‌شود. برای کلید ثابت این secretها را در Settings ← Secrets and variables ← Actions بسازید:
+
+| نام secret | مقدار |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | خروجی `base64 -w0 release.jks` از کی‌استور خودتان |
+| `ANDROID_KEYSTORE_PASSWORD` | رمز کی‌استور |
+| `ANDROID_KEY_ALIAS` | نام alias کلید |
+| `ANDROID_KEY_PASSWORD` | رمز کلید (اختیاری، پیش‌فرض رمز کی‌استور) |
+
+**ساخت روی کامپیوتر خودتان** (نیازمند JDK 17 و Android SDK):
+
+```
+cd android
+gradle :app:assembleRelease   # خروجی: android/app/build/outputs/apk/release/
+```
+
+فایل‌های `web/` هنگام build خودکار داخل assets برنامه کپی می‌شوند، پس فقط یک نسخه از برنامه نگه‌داری می‌شود.
+
 ## داده‌ها و حریم خصوصی
 
 - همه‌ی داده‌ها فقط در `localStorage` مرورگر همان دستگاه ذخیره می‌شوند. چیزی به سرور فرستاده نمی‌شود.
@@ -45,10 +72,12 @@ python3 -m http.server 8080
 | مسیر | توضیح |
 |---|---|
 | `web/` | برنامه‌ی وب (index.html، manifest، service worker، آیکن‌ها) |
+| `android/` | پروژه‌ی اندروید برای ساخت APK (WebView + assets از `web/`) |
+| `.github/workflows/android-apk.yml` | ساخت و آپلود APK در GitHub Actions |
 | `supabase/` | migrationهای SQL و seed برای نسخه‌ی آینده با Supabase (هنوز روی پایگاه داده‌ی واقعی تست نشده) |
 | `docs/ARCHITECTURE.md` | طراحی پایگاه داده و همگام‌سازی |
 
 ## محدودیت‌های فعلی
 
 - همگام‌سازی با Supabase، ورود کاربر، سفرها، قطعات، پیوست عکس، خروجی PDF/Excel و اعلان‌های سیستمی هنوز پیاده‌سازی نشده‌اند.
-- نسخه‌ی اندروید (Kotlin) هنوز ساخته نشده است.
+- نسخه‌ی اندروید به‌صورت APK با WebView ساخته می‌شود؛ اعلان سیستمی و دسترسی بومی به فایل ندارد.
