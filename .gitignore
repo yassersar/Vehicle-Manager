@@ -1,0 +1,21 @@
+.DS_Store
+Thumbs.db
+node_modules/
+local.properties
+*.jks
+*.keystore
+.env
+.env.*
+
+# Agent tooling and generated upload bundles
+.freebuff/
+*.zip
+
+# Android build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.apk
+*.aab

@@ -1,0 +1,7 @@
+# Keep line endings LF in the repository; the build runs on Linux.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.webp binary
+*.ico binary
