@@ -1,6 +1,6 @@
-# مدیریت موتورسیکلت (Motorcycle Manager)
+# مدیریت وسیله نقلیه (Vehicle_manager)
 
-برنامه‌ی شخصی برای ثبت سرویس‌ها، سوخت‌گیری و هزینه‌های موتورسیکلت، به زبان فارسی (راست‌به‌چپ) و با تقویم شمسی.
+برنامه‌ی شخصی برای ثبت سرویس‌ها، سوخت‌گیری و هزینه‌های وسیله نقلیه، به زبان فارسی (راست‌به‌چپ) و با تقویم شمسی.
 
 A personal, offline-capable motorcycle log (Persian RTL, Jalali calendar). Single static page, no build step.
 

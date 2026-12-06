@@ -1,4 +1,4 @@
-# Motorcycle Manager — Architecture (Phase 1)
+# Vehicle_manager — Architecture (Phase 1)
 
 ## Layers (Clean Architecture + MVVM)
 - **domain** — pure Kotlin: models, repository interfaces, use cases (e.g. `CalculateFullToFullConsumption`, `ComputeNextService`). No Android imports.
