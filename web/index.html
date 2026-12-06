@@ -177,6 +177,7 @@ function more(){return`<h1>بیشتر</h1><h2>وسایل نقلیه</h2><div cla
 <h2>تنظیمات</h2><div class="card"><label>تقویم</label><select id="cal"><option value="jalali">شمسی</option><option value="gregorian">میلادی</option></select>
 <label>واحد پول</label><input id="cur" value="${esc(S.cur)}"><label>وسیله نقلیه</label><div class="mu">${esc(S.bike.brand)} ${esc(S.bike.model)}</div>
 <div class="quick"><button class="btn alt" data-a="bike">ویرایش مشخصات</button><button class="btn del" id="reset">پاک‌کردن داده‌های این وسیله</button></div></div>
+<h2>پشتیبان‌گیری</h2><div class="card"><div class="mu">همه‌ی داده‌های هر وسایل (عملیات، سوخت، هزینه، سرویس‌ها و کیلومتر) در یک فایل ذخیره می‌شود.</div><div class="quick"><button class="btn" id="bkp">تهیه‌ی پشتیبان</button><button class="btn alt" id="rst">بازیابی از فایل</button></div><input type="file" id="rst_f" accept="application/json,.json" hidden><div class="err" id="bkp_msg"></div></div>
 <h2>پیشنهاد و انتقاد</h2><div class="card"><div>نظر، پیشنهاد یا ایراد خود را برای ما ایمیل کنید.</div><div class="mu">${EMAIL}</div><a class="btn alt" style="display:inline-block;margin-top:.5rem;text-decoration:none" href="mailto:${EMAIL}?subject=${encodeURIComponent('پیشنهاد و انتقاد — مدیریت وسیله نقلیه')}">ارسال ایمیل</a></div>
 <div class="mu">داده‌ها فقط در همین مرورگر ذخیره می‌شوند و بدون اینترنت کار می‌کنند.</div>`}
 // ---- forms ----
@@ -219,7 +220,19 @@ else if(cur.kind==='oil'){const q=v.qty?'مقدار روغن: '+v.qty+' لیتر
 else{if(cur.kind==='op'){if(v.svc){const s=S.sched.find(x=>x.name===v.svc);if(s){s.ld=v.date;s.lk=v.km!==''?v.km:String(S.odo);if(v.sik!=='')s.ik=v.sik}}delete v.svc;delete v.sik}
 const a=S[d.k];if(cur.id)Object.assign(a.find(x=>x.id===cur.id),v);else a.push({id:uid(),...v});if(v.km!==''&&v.km!==undefined&&+v.km>S.odo)S.odo=+v.km}
 save();close();render()});
-document.addEventListener('click',e=>{const t=e.target.closest('[data-t],[data-a],#cn,#dl,#reset,#lgx,#vdel');if(!t)return;
+function bkpMsg(s){const m=$('#bkp_msg');if(m)m.textContent=s}
+function bkpName(){return'Vehicle_manager-'+today()+'.json'}
+function doBackup(){const json=JSON.stringify(R,null,1);
+if(window.AndroidBackup&&window.AndroidBackup.save){window.AndroidBackup.save(bkpName(),json);bkpMsg('فایل پشتیبان ذخیره شد.');return}
+const url=URL.createObjectURL(new Blob([json],{type:'application/json'})),a=document.createElement('a');
+a.href=url;a.download=bkpName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);bkpMsg('فایل پشتیبان ساخته شد.');}
+function doRestore(text){let d=null;try{d=JSON.parse(text)}catch(e){}
+if(!d||!d.vehicles||!d.active||!d.vehicles[d.active])return bkpMsg('فایل پشتیبان معتبر نیست.');
+if(!confirm('داده‌های فعلی جایگزین می‌شوند. ادامه می‌دهید؟'))return;
+R=d;S=R.vehicles[R.active];Object.values(R.vehicles).forEach(v=>{if(v.cur==='ریال')v.cur='تومان'});save();render();scrollTo(0,0)}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-t],[data-a],#cn,#dl,#reset,#lgx,#vdel,#bkp,#rst');if(!t)return;
+if(t.id==='bkp')return doBackup();
+if(t.id==='rst')return $('#rst_f').click();
 if(t.dataset.t){tab=t.dataset.t;render();scrollTo(0,0)}
 else if(t.dataset.a==='vsel'){R.active=t.dataset.i;S=R.vehicles[R.active];save();render();scrollTo(0,0)}
 else if(t.dataset.a)open(t.dataset.a,t.dataset.i);
@@ -228,7 +241,8 @@ else if(t.id==='lgx'){cur.logo='';$('#lgp').textContent=vico({type:cur.type})}
 else if(t.id==='cn')close();
 else if(t.id==='dl'){if(!cur.del){cur.del=true;t.textContent='برای تأیید دوباره بزنید';return}S[F[cur.kind].k]=S[F[cur.kind].k].filter(x=>x.id!==cur.id);save();close();render()}
 else if(t.id==='reset'){if(t.dataset.c!=='1'){t.dataset.c='1';t.textContent='برای تأیید دوباره بزنید';return}S=blank(S.bike,S.cal,S.cur);R.vehicles[R.active]=S;save();render()}});
-document.addEventListener('change',e=>{if(e.target.id==='vsw'){R.active=e.target.value;S=R.vehicles[R.active];save();render()}if(e.target.id==='cal'){setAll('cal',e.target.value);save();render()}if(e.target.id==='cur'){setAll('cur',e.target.value);save()}if(e.target.id==='x_type'){cur.type=e.target.value;const p=$('#lgp');if(p&&!cur.logo)p.textContent=vico({type:cur.type})}
+document.addEventListener('change',e=>{if(e.target.id==='rst_f'){const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>doRestore(String(rd.result));rd.onerror=()=>bkpMsg('خواندن فایل ممکن نشد.');rd.readAsText(f);e.target.value='';return}
+if(e.target.id==='vsw'){R.active=e.target.value;S=R.vehicles[R.active];save();render()}if(e.target.id==='cal'){setAll('cal',e.target.value);save();render()}if(e.target.id==='cur'){setAll('cur',e.target.value);save()}if(e.target.id==='x_type'){cur.type=e.target.value;const p=$('#lgp');if(p&&!cur.logo)p.textContent=vico({type:cur.type})}
 if(e.target.id==='x_svc'){const s=S.sched.find(x=>x.name===e.target.value),f=$('#x_sik');if(s&&f&&f.value==='')f.value=s.ik||''}});
 document.addEventListener('input',e=>{if(e.target.id==='cur'){setAll('cur',e.target.value);save()}if(e.target.id==='x_km'||e.target.id==='x_ik')updNext()});
 document.addEventListener('change',e=>{if(e.target.id!=='x_logo'||!cur)return;const f=e.target.files[0];if(!f)return;
