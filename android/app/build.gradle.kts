@@ -75,10 +75,12 @@ android {
 
 // Every task that consumes the bundled assets must declare the copy as a
 // dependency; Gradle rejects the release build otherwise. Task names differ by
-// AGP version (mergeReleaseAssets, generateReleaseLintVitalReportModel, ...), so
-// match by suffix and by the lint prefix anywhere in the name.
+// AGP version (mergeReleaseAssets, lintVitalAnalyzeRelease,
+// generateReleaseLintVitalReportModel, ...), so match any name that ends with
+// Assets or mentions lint in any case.
 tasks.matching {
-    it.name != copyWebAssets.name && (it.name.endsWith("Assets") || it.name.contains("Lint"))
+    it.name != copyWebAssets.name &&
+        (it.name.endsWith("Assets") || it.name.contains("lint", ignoreCase = true))
 }.configureEach {
     dependsOn(copyWebAssets)
 }
