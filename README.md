@@ -40,7 +40,7 @@ python3 -m http.server 8080
 **با GitHub Actions (بدون نصب چیزی):**
 
 1. کد را روی شاخه‌ی `main` push کنید یا از تب Actions دستی اجرا کنید (`Android APK` ← Run workflow).
-2. در پایان اجرا، فایل `motorcycle-manager.apk` از بخش **Artifacts** همان اجرا دانلود می‌شود.
+2. در پایان اجرا، فایل `Vehicle_manager.apk` از بخش **Artifacts** همان اجرا دانلود می‌شود.
 
 بدون secret هم APK ساخته و امضا می‌شود، اما با کلید موقت؛ یعنی هر بار build تازه، امضای متفاوتی دارد و نسخه‌ی جدید روی نسخه‌ی نصب‌شده به‌روزرسانی نمی‌شود. برای کلید ثابت این secretها را در Settings ← Secrets and variables ← Actions بسازید:
 

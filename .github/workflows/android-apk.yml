@@ -79,12 +79,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp android/app/build/outputs/apk/release/app-release.apk dist/motorcycle-manager.apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist/Vehicle_manager.apk
           ls -lh dist
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: motorcycle-manager-apk
-          path: dist/motorcycle-manager.apk
+          name: Vehicle_manager-apk
+          path: dist/Vehicle_manager.apk
           if-no-files-found: error

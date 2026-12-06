@@ -20,7 +20,7 @@ h1{font-size:1.3rem;margin:.2rem 0 .1rem}h2{font-size:1.05rem;margin:1.4rem 0 .5
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
 .big{font-size:1.5rem;font-weight:800}
 .grid3{display:grid;grid-template-columns:1fr 1.6fr 1.2fr;gap:.4rem}
-.hd{display:flex;align-items:center;gap:.75rem}.lg{width:3.2rem;height:3.2rem;flex:none;border-radius:.6rem;border:1px solid var(--ln);background:var(--sf);display:flex;align-items:center;justify-content:center;font-size:1.6rem;overflow:hidden}.lg img{width:100%;height:100%;object-fit:cover}.gear{font-size:1.3rem;padding:.3rem .7rem}
+.hd{display:flex;align-items:center;gap:.75rem}.lg{width:3.2rem;height:3.2rem;flex:none;border-radius:.6rem;border:1px solid var(--ln);background:var(--sf);display:flex;align-items:center;justify-content:center;font-size:1.6rem;overflow:hidden}.lg img{width:100%;height:100%;object-fit:cover}.gear{font-size:1.3rem;padding:.3rem .7rem}.addv{font-size:1.2rem;font-weight:800;line-height:1}
 .row{display:flex;justify-content:space-between;gap:.75rem;align-items:center;cursor:pointer}
 .row+.row{border-top:1px solid var(--ln);margin-top:.5rem;padding-top:.5rem}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -58,6 +58,7 @@ const fa=s=>String(s).replace(/\d/g,c=>'۰۱۲۳۴۵۶۷۸۹'[c]);
 const num=n=>fa(Number(n).toLocaleString('en-US',{maximumFractionDigits:2}));
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const EMAIL='yassersaranjam@gmail.com';
 const JM=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
 function g2j(gy,gm,gd){const t=[0,31,59,90,120,151,181,212,243,273,304,334],g2=gm>2?gy+1:gy;
 let d=355666+365*gy+Math.floor((g2+3)/4)-Math.floor((g2+99)/100)+Math.floor((g2+399)/400)+gd+t[gm-1];
@@ -81,11 +82,12 @@ const jy=+y.value,jm=+$('#x_'+k+'_m').value,jd=+$('#x_'+k+'_d').value;if(!jy&&!j
 const g=j2g(jy,jm,jd),b=g2j(...g);if(b[0]!==jy||b[1]!==jm||b[2]!==jd)return null;return g[0]+'-'+String(g[1]).padStart(2,'0')+'-'+String(g[2]).padStart(2,'0')}
 const comps=['روغن موتور','فیلتر روغن','فیلتر هوا','شمع','زنجیر','کیت دنده','لنت ترمز','روغن ترمز','لاستیک','باتری'];
 function blank(b,cal,cur){return{bike:b,odo:0,cal:cal||'jalali',cur:cur||'تومان',fuel:[],ops:[],exp:[],sched:comps.map(n=>({id:uid(),name:n,ik:'',idays:'',lk:'',ld:''}))}}
-function seed(){return{bike:{brand:'Delta',model:'Rally 250 Shahin',cc:250,tank:12},odo:5372,cal:'jalali',cur:'تومان',fuel:[],
-ops:[{id:uid(),date:'2026-11-05',cat:'maintenance',title:'تعویض روغن و فیلتر روغن',km:'',labor:0,parts:0,place:'',notes:'مقدار روغن: ۱٫۴ لیتر'}],exp:[],
-sched:comps.map((n,i)=>({id:uid(),name:n,ik:'',idays:'',lk:'',ld:i<2?'2026-11-05':''}))}}
-const KEY2='mm_multi';let R,S;try{R=JSON.parse(localStorage.getItem(KEY2))}catch(e){}
-if(!R||!R.vehicles||!R.vehicles[R.active]){let old;try{old=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!old||!old.bike)old=seed();const id0=uid();R={active:id0,vehicles:{[id0]:old}}}
+const KEY2='mm_multi',ONB='mm_onboarded';let R,S,onboard=false;
+try{R=JSON.parse(localStorage.getItem(KEY2))}catch(e){}
+if(!R||!R.vehicles||!R.vehicles[R.active]){let old=null;try{old=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(old&&old.bike){const id0=uid();R={active:id0,vehicles:{[id0]:old}}}
+else{let seen=false;try{seen=localStorage.getItem(ONB)==='1'}catch(e){}
+const id0=uid();R={active:id0,vehicles:{[id0]:blank({brand:'',model:'',cc:'',tank:'',logo:''},'jalali','تومان')}};onboard=!seen}}
 S=R.vehicles[R.active];
 Object.values(R.vehicles).forEach(v=>{if(v.cur==='ریال')v.cur='تومان'});
 function save(){try{localStorage.setItem(KEY2,JSON.stringify(R))}catch(e){}}
@@ -102,14 +104,35 @@ function ledger(){return[...S.fuel.map(e=>({d:e.date,a:+e.total||0,t:'سوخت'}
 ...S.exp.map(e=>({d:e.date,a:+e.amount||0,t:ecats[e.cat]}))].filter(x=>x.a>0)}
 function nextKm(s){return s.ik&&s.lk!==''?+s.lk+ +s.ik:null}
 function sub(s){const n=nextKm(s);return n===null?'':`<div class="mu">تعویض بعدی: ${num(n)} کیلومتر · ${n>=S.odo?num(n-S.odo)+' کم مانده':num(S.odo-n)+' کم گذشته'}</div>`}
-function oilRow(due){const s=S.sched.find(x=>x.name==='روغن موتور');if(!s||due.some(x=>x.s===s))return'';const st=sstat(s);return`<div class="row" data-a="sched" data-i="${s.id}"><span>${esc(s.name)}${sub(s)||'<div class="mu">بازه‌ی تعویض تنظیم نشده</div>'}</span><span class="tag ${st[1]}">${st[0]}</span></div>`}
+function oilSched(){let s=S.sched.find(x=>x.name==='روغن موتور');if(!s){s={id:uid(),name:'روغن موتور',ik:'',idays:'',lk:'',ld:''};S.sched.push(s);save()}return s}
+function oilKm(s){const n=nextKm(s);
+if(n!==null)return`<div class="mu">کیلومتر تعویض روغن بعدی: <b>${num(n)}</b> · ${n>=S.odo?num(n-S.odo)+' کم مانده':num(S.odo-n)+' کم گذشته'}</div>`;
+if(s.lk!==''&&s.lk!==undefined)return`<div class="mu">آخرین تعویض روغن: ${num(s.lk)} کیلومتر · بازه‌ی تعویض تنظیم نشده</div>`;
+return'<div class="mu">کیلومتر و بازه‌ی تعویض روغن تنظیم نشده</div>'}
+function oilRow(){const s=oilSched(),st=sstat(s);return`<div class="row" data-a="sched" data-i="${s.id}"><span>${esc(s.name)}${oilKm(s)}</span><span class="tag ${st[1]}">${st[0]}</span></div>`}
 function sstat(s){const kl=s.ik&&s.lk!==''?+s.lk+ +s.ik-S.odo:null;let dl=null;
 if(false){dl=Math.round((new Date(s.ld+'T00:00:00Z').getTime()+s.idays*864e5-new Date(today()+'T00:00:00Z').getTime())/864e5)}
 if(kl===null&&dl===null)return['بازه تنظیم نشده','mu',9e9];
 if(kl<0||dl<0)return['عقب‌افتاده','bd',-1];
 if(kl!==null&&kl<=300||dl!==null&&dl<=14)return['نزدیک','wn',0];
 return['⚙','ok',1]}
+function onboarding(){return`<h1>افزودن وسیله‌ی جدید</h1>
+<form id="onb" novalidate><label for="ob_brand">برند</label><input id="ob_brand" autocomplete="off">
+<label for="ob_model">مدل</label><input id="ob_model" autocomplete="off">
+<label for="ob_cc">حجم موتور (سی‌سی)</label><input id="ob_cc" type="number" step="any" min="0" inputmode="decimal">
+<label for="ob_tank">حجم باک (لیتر)</label><input id="ob_tank" type="number" step="any" min="0" inputmode="decimal">
+<label for="ob_odo">کیلومتر فعلی</label><input id="ob_odo" type="number" step="any" min="0" inputmode="decimal">
+<div class="err" id="ob_err"></div>
+<div class="quick" style="justify-content:flex-start"><button class="btn" type="submit">ذخیره</button><button class="btn alt" type="button" id="ob_cancel">انصراف</button></div></form>`}
+function finishOnboard(){onboard=false;try{localStorage.setItem(ONB,'1')}catch(e){}save();render();scrollTo(0,0)}
+document.addEventListener('submit',e=>{if(e.target.id!=='onb')return;e.preventDefault();
+const v=k=>($('#ob_'+k).value||'').trim();
+for(const k of['cc','tank','odo'])if(v(k)!==''&&!(+v(k)>=0))return $('#ob_err').textContent='عدد واردشده معتبر نیست.';
+if(!v('brand')||!v('model'))return $('#ob_err').textContent='برند و مدل را وارد کنید.';
+S.bike={brand:v('brand'),model:v('model'),cc:v('cc'),tank:v('tank'),logo:''};S.odo=+(v('odo')||0);finishOnboard()});
+document.addEventListener('click',e=>{if(e.target.id==='ob_cancel')finishOnboard()});
 function render(){
+if(onboard){$('#nav').innerHTML='';$('#app').innerHTML=onboarding();return}
 const nv=[['home','خانه'],['ops','عملیات'],['fuel','سوخت'],['exp','هزینه‌ها'],['more','بیشتر']];
 $('#nav').innerHTML=nv.map(([k,t])=>`<button class="${tab===k?'on':''}" data-t="${k}">${t}</button>`).join('');
 $('#app').innerHTML=({home,ops,fuel,exp,more})[tab]()}
@@ -118,15 +141,16 @@ function home(){const c=cons(),avg=c.length?c.reduce((a,x)=>a+x.l,0)/c.reduce((a
 L=ledger(),tot=L.reduce((a,x)=>a+x.a,0),mk=mkey(today()),mon=L.filter(x=>mkey(x.d)===mk).reduce((a,x)=>a+x.a,0),
 last=[...S.ops].sort((a,b)=>b.date.localeCompare(a.date))[0],
 due=S.sched.map(s=>({s,st:sstat(s)})).filter(x=>x.st[2]<=0).sort((a,b)=>a.st[2]-b.st[2]),
+other=due.filter(x=>x.s.name!=='روغن موتور'),
 recent=[...S.ops.map(e=>({d:e.date,t:e.title})),...S.fuel.map(e=>({d:e.date,t:'سوخت‌گیری '+num(e.l)+' لیتر'})),...S.exp.map(e=>({d:e.date,t:e.title}))].sort((a,b)=>b.d.localeCompare(a.d)).slice(0,5);
-return`<div class="hd"><div class="lg">${S.bike.logo?`<img src="${esc(S.bike.logo)}" alt="">`:'🏍️'}</div><div style="flex:1"><h1>${esc(S.bike.brand)} ${esc(S.bike.model)}</h1><div class="mu">${num(S.bike.cc)} سی‌سی · باک ${num(S.bike.tank)} لیتر</div></div><button class="btn alt gear" data-a="bike" aria-label="تنظیمات موتورسیکلت">⚙</button></div>${Object.keys(R.vehicles).length>1?`<select id="vsw" style="margin-top:.5rem">${Object.entries(R.vehicles).map(([id,v])=>`<option value="${id}" ${id===R.active?'selected':''}>${esc(v.bike.brand)} ${esc(v.bike.model)}</option>`).join('')}</select>`:''}
+return`<div class="hd"><div class="lg">${S.bike.logo?`<img src="${esc(S.bike.logo)}" alt="">`:'🏍️'}</div><div style="flex:1"><h1>${(S.bike.brand||S.bike.model)?esc(S.bike.brand)+' '+esc(S.bike.model):'وسیله‌ی بدون نام'}</h1><div class="mu">${num(S.bike.cc)} سی‌سی · باک ${num(S.bike.tank)} لیتر</div></div><button class="btn alt gear" data-a="bike" aria-label="تنظیمات موتورسیکلت">⚙</button><button class="btn gear addv" data-a="vnew" aria-label="افزودن وسیله‌ی جدید" title="افزودن وسیله‌ی جدید">＋</button></div>${Object.keys(R.vehicles).length>1?`<select id="vsw" style="margin-top:.5rem">${Object.entries(R.vehicles).map(([id,v])=>`<option value="${id}" ${id===R.active?'selected':''}>${esc(v.bike.brand)} ${esc(v.bike.model)}</option>`).join('')}</select>`:''}
 <div class="grid"><div class="card"><div class="mu">کیلومتر فعلی</div><div class="big">${num(S.odo)}</div><button class="btn alt" data-a="odo">ثبت کیلومتر</button></div>
 <div class="card"><div class="mu">میانگین مصرف (باک پُر تا باک پُر)</div><div class="big">${avg===null?'—':num(avg)}</div><div class="mu">لیتر در ۱۰۰ کیلومتر</div></div>
 <div class="card"><div class="mu">کل هزینه‌ها</div><div class="big">${num(tot)}</div><div class="mu">${esc(S.cur)}</div></div>
 <div class="card"><div class="mu">هزینه‌ی این ماه</div><div class="big">${num(mon)}</div><div class="mu">${esc(S.cur)}</div></div></div>
 <div class="quick"><button class="btn" data-a="op">ثبت عملیات</button><button class="btn" data-a="fuel">ثبت سوخت</button><button class="btn" data-a="exp">ثبت هزینه</button><button class="btn" data-a="oil">ثبت تعویض روغن</button></div>
 <h2>آخرین عملیات</h2><div class="card">${last?`${esc(last.title)}<div class="mu">${dt(last.date)}${last.km?' · '+num(last.km)+' کیلومتر':''}</div>`:'هنوز عملیاتی ثبت نشده.'}</div>
-<h2>یادآورها</h2><div class="card">${oilRow(due)}${due.length?due.map(x=>`<div class="row" data-a="sched" data-i="${x.s.id}"><span>${esc(x.s.name)}${sub(x.s)}</span><span class="tag ${x.st[1]}">${x.st[0]}</span></div>`).join(''):'مورد نزدیک یا عقب‌افتاده‌ای نیست. بازه‌ی سرویس‌ها را در «بیشتر» تنظیم کنید.'}</div>
+<h2>یادآورها</h2><div class="card">${oilRow()}${other.length?other.map(x=>`<div class="row" data-a="sched" data-i="${x.s.id}"><span>${esc(x.s.name)}${sub(x.s)}</span><span class="tag ${x.st[1]}">${x.st[0]}</span></div>`).join(''):'<div class="mu">مورد دیگری نزدیک یا عقب‌افتاده نیست. بازه‌ی سرویس‌ها را در «بیشتر» تنظیم کنید.</div>'}</div>
 <h2>فعالیت‌های اخیر</h2><div class="card">${recent.length?recent.map(r=>`<div class="row"><span>${esc(r.t)}</span><span class="mu">${dt(r.d)}</span></div>`).join(''):'—'}</div>`}
 function ops(){const l=[...S.ops].sort((a,b)=>b.date.localeCompare(a.date));
 return`<h1>عملیات</h1><div class="quick"><button class="btn" data-a="op">افزودن عملیات</button><button class="btn" data-a="oil">ثبت تعویض روغن</button></div>
@@ -148,6 +172,7 @@ function more(){return`<h1>بیشتر</h1><h2>سرویس‌های دوره‌ا�
 <h2>تنظیمات</h2><div class="card"><label>تقویم</label><select id="cal"><option value="jalali">شمسی</option><option value="gregorian">میلادی</option></select>
 <label>واحد پول</label><input id="cur" value="${esc(S.cur)}"><label>موتورسیکلت</label><div class="mu">${esc(S.bike.brand)} ${esc(S.bike.model)}</div>
 <div class="quick"><button class="btn alt" data-a="bike">ویرایش مشخصات</button><button class="btn del" id="reset">پاک‌کردن داده‌های این وسیله</button></div></div>
+<h2>پیشنهاد و انتقاد</h2><div class="card"><div>نظر، پیشنهاد یا ایراد خود را برای ما ایمیل کنید.</div><div class="mu">${EMAIL}</div><a class="btn alt" style="display:inline-block;margin-top:.5rem;text-decoration:none" href="mailto:${EMAIL}?subject=${encodeURIComponent('پیشنهاد و انتقاد — مدیریت موتورسیکلت')}">ارسال ایمیل</a></div>
 <div class="mu">داده‌ها فقط در همین مرورگر ذخیره می‌شوند و بدون اینترنت کار می‌کنند.</div>`}
 // ---- forms ----
 const F={
@@ -158,10 +183,11 @@ sched:{t:'سرویس دوره‌ای',k:'sched',f:[['ik','بازه (کیلومت
 bike:{t:'مشخصات',k:null,f:[['logo','لوگو','logo'],['brand','برند','text'],['model','مدل','text'],['cc','حجم موتور (سی‌سی)','number'],['tank','حجم باک (لیتر)','number']],req:['brand','model']},
 odo:{t:'کیلومتر',k:null,f:[['odo','کیلومتر فعلی','number']],req:['odo']},
 vnew:{t:'وسیله‌ی جدید',k:null,f:[['brand','برند','text'],['model','مدل','text'],['cc','حجم موتور (سی‌سی)','number'],['tank','حجم باک (لیتر)','number'],['odo','کیلومتر فعلی','number']],req:['brand','model']},
-oil:{t:'تعویض روغن',k:'ops',f:[['date','تاریخ','date',today()],['km','کیلومتر','number'],['qty','مقدار روغن (لیتر)','number','1.4'],['ik','فاصله تا تعویض بعدی (کیلومتر)','number'],['filter','فیلتر روغن هم تعویض شد','chk',true],['labor','هزینه‌ی دستمزد','number'],['parts','هزینه‌ی روغن و فیلتر','number'],['place','مکان / تعمیرکار','text'],['notes','یادداشت','area']],req:['date','km']}};
+oil:{t:'تعویض روغن',k:'ops',f:[['date','تاریخ','date',today()],['km','کیلومتر','number'],['qty','مقدار روغن (لیتر)','number','1.4'],['ik','فاصله تا تعویض بعدی (کیلومتر)','number'],['next','تعویض روغن بعدی','ro'],['filter','فیلتر روغن هم تعویض شد','chk',true],['labor','هزینه‌ی دستمزد','number'],['parts','هزینه‌ی روغن و فیلتر','number'],['place','مکان / تعمیرکار','text'],['notes','یادداشت','area']],req:['date','km']}};
 let cur=null;
 function open(kind,id){const d=F[kind];let it=id?S[d.k].find(x=>x.id===id):(kind==='bike'?S.bike:kind==='odo'?{odo:S.odo}:{});cur={kind,id,del:false,logo:it.logo||''};
 $('#f').innerHTML=`<h2>${id||(!d.k&&kind!=='vnew')?'ویرایش':'افزودن'} ${d.t}</h2>`+d.f.map(([k,l,t,o])=>{const v=it[k]??(id?'':(k==='km'?S.odo:(kind==='oil'&&k==='ik'?((S.sched.find(s=>s.name==='روغن موتور')||{}).ik||''):(t==='sel'?'':o))));
+if(t==='ro')return`<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;margin:.75rem 0 0;background:var(--inp)"><span>${l}</span><b id="onext_v">—</b></div>`;
 if(t==='chk')return`<div class="chk"><input type="checkbox" id="x_${k}" ${(id?it[k]:(it[k]??o))?'checked':''}><label for="x_${k}">${l}</label></div>`;
 if(t==='sel')return`<label>${l}</label><select id="x_${k}">${Object.entries(o).map(([a,b])=>`<option value="${a}" ${v===a?'selected':''}>${b}</option>`).join('')}</select>`;
 if(t==='logo')return`<label>${l}</label><div class="hd"><div class="lg" id="lgp">${v?`<img src="${esc(v)}" alt="">`:'🏍️'}</div><input id="x_logo" type="file" accept="image/*"></div><div class="quick"><button type="button" class="btn alt" id="lgx">حذف لوگو</button></div>`;
@@ -169,10 +195,15 @@ if(t==='date')return`<label>${l}</label>${dpick(k,v)}`;
 if(t==='area')return`<label>${l}</label><textarea id="x_${k}" rows="2">${esc(v)}</textarea>`;
 return`<label>${l}${t==='date'?' (میلادی: '+(v||'')+')':''}</label><input id="x_${k}" type="${t}" ${t==='number'?'step="any" min="0" inputmode="decimal"':''} value="${esc(v)}">`}).join('')+
 `<div class="err" id="err"></div><div class="quick"><button class="btn" type="submit">ذخیره</button><button class="btn alt" type="button" id="cn">انصراف</button>${id&&kind!=='sched'?'<button class="btn del" type="button" id="dl">حذف</button>':''}</div>`;
-$('#sheet').classList.add('open')}
+$('#sheet').classList.add('open');if(kind==='oil')updNext()}
+function updNext(){const el=$('#onext_v');if(!el)return;
+const km=$('#x_km'),ikE=$('#x_ik'),s=S.sched.find(x=>x.name==='روغن موتور')||{};
+const base=km&&km.value!==''?+km.value:+S.odo;
+const ik=ikE&&ikE.value!==''?+ikE.value:(s.ik!==undefined&&s.ik!==''?+s.ik:null);
+el.textContent=ik===null||!(base>=0)?'—':num(base+ik)+' کیلومتر'}
 function close(){$('#sheet').classList.remove('open');cur=null}
 $('#f').addEventListener('submit',e=>{e.preventDefault();const d=F[cur.kind],v={};
-for(const[k,,t]of d.f){if(t==='logo'){v[k]=cur.logo;continue}if(t==='date'){v[k]=dget(k);if(v[k]===null)return $('#err').textContent='تاریخ معتبر نیست.';continue}const el=$('#x_'+k);v[k]=t==='chk'?el.checked:el.value.trim()}
+for(const[k,,t]of d.f){if(t==='ro')continue;if(t==='logo'){v[k]=cur.logo;continue}if(t==='date'){v[k]=dget(k);if(v[k]===null)return $('#err').textContent='تاریخ معتبر نیست.';continue}const el=$('#x_'+k);v[k]=t==='chk'?el.checked:el.value.trim()}
 for(const r of d.req)if(v[r]===''||v[r]===undefined)return $('#err').textContent='پر کردن همه‌ی فیلدهای ضروری لازم است.';
 for(const[k,,t]of d.f)if(t==='number'&&v[k]!==''&&!(+v[k]>=0))return $('#err').textContent='عدد واردشده معتبر نیست.';
 if(cur.kind==='fuel'){if(!(+v.l>0))return $('#err').textContent='مقدار لیتر باید بیشتر از صفر باشد.';if(v.total===''&&v.ppl!=='')v.total=String(Math.round(v.l*v.ppl*100)/100)}
@@ -191,7 +222,7 @@ else if(t.id==='cn')close();
 else if(t.id==='dl'){if(!cur.del){cur.del=true;t.textContent='برای تأیید دوباره بزنید';return}S[F[cur.kind].k]=S[F[cur.kind].k].filter(x=>x.id!==cur.id);save();close();render()}
 else if(t.id==='reset'){if(t.dataset.c!=='1'){t.dataset.c='1';t.textContent='برای تأیید دوباره بزنید';return}S=blank(S.bike,S.cal,S.cur);R.vehicles[R.active]=S;save();render()}});
 document.addEventListener('change',e=>{if(e.target.id==='vsw'){R.active=e.target.value;S=R.vehicles[R.active];save();render()}if(e.target.id==='cal'){setAll('cal',e.target.value);save();render()}if(e.target.id==='cur'){setAll('cur',e.target.value);save()}});
-document.addEventListener('input',e=>{if(e.target.id==='cur'){setAll('cur',e.target.value);save()}});
+document.addEventListener('input',e=>{if(e.target.id==='cur'){setAll('cur',e.target.value);save()}if(e.target.id==='x_km'||e.target.id==='x_ik')updNext()});
 document.addEventListener('change',e=>{if(e.target.id!=='x_logo'||!cur)return;const f=e.target.files[0];if(!f)return;
 const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),s=Math.min(1,160/Math.max(im.width,im.height));c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cur.logo=c.toDataURL('image/png');$('#lgp').innerHTML=`<img src="${cur.logo}" alt="">`};im.onerror=()=>{$('#err').textContent='این فایل تصویر معتبر نیست.'};im.src=r.result};r.readAsDataURL(f)});
 render();if(tab==='more')$('#cal').value=S.cal;

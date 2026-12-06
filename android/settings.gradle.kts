@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MotorcycleManager"
+rootProject.name = "Vehicle_manager"
 include(":app")
