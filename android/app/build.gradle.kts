@@ -79,6 +79,11 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.con
 tasks.matching { it.name.startsWith("generate") && it.name.endsWith("Assets") }.configureEach {
     dependsOn(copyWebAssets)
 }
+// Release lint reads the bundled assets as well; without this Gradle rejects the
+// build because lint would consume the output of copyWebAssets implicitly.
+tasks.matching { it.name.startsWith("lint") }.configureEach {
+    dependsOn(copyWebAssets)
+}
 
 dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
