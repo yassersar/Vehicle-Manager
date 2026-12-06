@@ -73,15 +73,13 @@ android {
     }
 }
 
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
-    dependsOn(copyWebAssets)
-}
-tasks.matching { it.name.startsWith("generate") && it.name.endsWith("Assets") }.configureEach {
-    dependsOn(copyWebAssets)
-}
-// Release lint reads the bundled assets as well; without this Gradle rejects the
-// build because lint would consume the output of copyWebAssets implicitly.
-tasks.matching { it.name.startsWith("lint") }.configureEach {
+// Every task that consumes the bundled assets must declare the copy as a
+// dependency; Gradle rejects the release build otherwise. Task names differ by
+// AGP version (mergeReleaseAssets, generateReleaseLintVitalReportModel, ...), so
+// match by suffix and by the lint prefix anywhere in the name.
+tasks.matching {
+    it.name != copyWebAssets.name && (it.name.endsWith("Assets") || it.name.contains("Lint"))
+}.configureEach {
     dependsOn(copyWebAssets)
 }
 
