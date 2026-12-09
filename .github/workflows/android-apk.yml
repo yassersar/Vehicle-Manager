@@ -73,7 +73,21 @@ jobs:
 
       - name: Build release APK
         working-directory: android
-        run: gradle --no-daemon :app:assembleRelease
+        run: |
+          set -o pipefail
+          gradle --no-daemon :app:assembleRelease 2>&1 | tee gradle-build.log
+
+      # On a failed build, put the Gradle error lines in the run annotations so
+      # they are visible without opening the full log.
+      - name: Show build errors
+        if: failure()
+        working-directory: android
+        run: |
+          test -f gradle-build.log || exit 0
+          grep -E "What went wrong|^e: |error:|Caused by:|Execution failed|Unresolved reference|^> " gradle-build.log | head -40 | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+          exit 0
 
       - name: Collect APK
         run: |
