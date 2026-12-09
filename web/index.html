@@ -6,10 +6,10 @@
 <title>مدیریت وسیله نقلیه</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap">
 <style>
-:root{--bg:#f2f4f6;--sf:#fff;--ink:#15212b;--mu:#566676;--ln:#d5dce3;--ac:#0b6b73;--acf:#fff;--ok:#1b7f45;--wn:#b36b00;--bd:#b3261e;--inp:#f7f9fa;
+:root{--bg:#f2f4f6;--sf:#fff;--ink:#15212b;--mu:#566676;--ln:#d5dce3;--ac:#0b6b73;--acf:#fff;--ok:#1b7f45;--wn:#b36b00;--bd:#b3261e;--rd:#c62828;--rdbg:#fde4e2;--inp:#f7f9fa;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10171d;--sf:#18222b;--ink:#e7edf2;--mu:#9fb0bf;--ln:#2c3a46;--ac:#4fc3cc;--acf:#06262a;--ok:#5fd18a;--wn:#e0a030;--bd:#ff8a80;--inp:#0d1318;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#10171d;--sf:#18222b;--ink:#e7edf2;--mu:#9fb0bf;--ln:#2c3a46;--ac:#4fc3cc;--acf:#06262a;--ok:#5fd18a;--wn:#e0a030;--bd:#ff8a80;--inp:#0d1318;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10171d;--sf:#18222b;--ink:#e7edf2;--mu:#9fb0bf;--ln:#2c3a46;--ac:#4fc3cc;--acf:#06262a;--ok:#5fd18a;--wn:#e0a030;--bd:#ff8a80;--rd:#ff6b6b;--rdbg:#3a1618;--inp:#0d1318;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10171d;--sf:#18222b;--ink:#e7edf2;--mu:#9fb0bf;--ln:#2c3a46;--ac:#4fc3cc;--acf:#06262a;--ok:#5fd18a;--wn:#e0a030;--bd:#ff8a80;--rd:#ff6b6b;--rdbg:#3a1618;--inp:#0d1318;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Vazirmatn",Tahoma,system-ui,sans-serif;line-height:1.7}
@@ -26,7 +26,7 @@ h1{font-size:1.3rem;margin:.2rem 0 .1rem}h2{font-size:1.05rem;margin:1.4rem 0 .5
 button,input,select,textarea{font:inherit;color:inherit}
 .btn{background:var(--ac);color:var(--acf);border:0;border-radius:.5rem;padding:.55rem 1rem;font-weight:600;cursor:pointer}
 .btn .ic{display:inline-block;margin-inline-end:.4rem;font-size:1.1em;line-height:1}
-.btn.alt{background:none;color:var(--ac);border:1px solid var(--ac)}.btn.del{background:none;color:var(--bd);border:1px solid var(--bd)}
+.btn.alt{background:none;color:var(--ac);border:1px solid var(--ac)}.btn.del{background:none;color:var(--rd);border:1px solid var(--rd)}.btn.del:hover,.btn.del:focus-visible{background:var(--rdbg)}
 .quick{display:flex;gap:.5rem;flex-wrap:wrap;margin:.75rem 0}
 .btn.ico{flex:1;min-width:3.2rem;display:inline-flex;align-items:center;justify-content:center;font-size:1.4rem;line-height:1;padding:.5rem .8rem}
 .tag{font-size:.75rem;padding:.05rem .5rem;border-radius:1rem;border:1px solid currentColor}
@@ -143,9 +143,10 @@ const nv=[['home','خانه','🏠'],['ops','عملیات','🔧'],['fuel','سو
 $('#nav').innerHTML=nv.map(([k,t,i])=>`<button class="${tab===k?'on':''}" data-t="${k}" aria-label="${t}" title="${t}"><span class="ni">${i}</span></button>`).join('');
 $('#app').innerHTML=({home,ops,fuel,exp,more})[tab]()}
 const money=n=>num(n)+' '+esc(S.cur);
+function lastOp(){let b=null;for(const e of S.ops)if(!b||e.date>=b.date)b=e;return b}
 function home(){const c=cons(),avg=c.length?c.reduce((a,x)=>a+x.l,0)/c.reduce((a,x)=>a+x.d,0)*100:null,
 L=ledger(),tot=L.reduce((a,x)=>a+x.a,0),mk=mkey(today()),mon=L.filter(x=>mkey(x.d)===mk).reduce((a,x)=>a+x.a,0),
-last=[...S.ops].sort((a,b)=>b.date.localeCompare(a.date))[0],
+last=lastOp(),
 due=S.sched.map(s=>({s,st:sstat(s)})).filter(x=>x.st[2]<=0).sort((a,b)=>a.st[2]-b.st[2]),
 other=due.filter(x=>x.s.name!=='روغن موتور'),
 recent=[...S.ops.map(e=>({d:e.date,t:e.title})),...S.fuel.map(e=>({d:e.date,t:'سوخت‌گیری '+num(e.l)+' لیتر'})),...S.exp.map(e=>({d:e.date,t:e.title}))].sort((a,b)=>b.d.localeCompare(a.d)).slice(0,5);
@@ -199,7 +200,7 @@ if(t==='ro')return`<div class="card" style="display:flex;justify-content:space-b
 if(t==='chk')return`<div class="chk"><input type="checkbox" id="x_${k}" ${(id?it[k]:(it[k]??o))?'checked':''}><label for="x_${k}">${l}</label></div>`;
 if(t==='svc')return`<label>${l}</label><select id="x_${k}"><option value="">—</option>${S.sched.map(s=>`<option value="${esc(s.name)}" ${v===s.name?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`;
 if(t==='sel')return`<label>${l}</label><select id="x_${k}">${Object.entries(o).map(([a,b])=>`<option value="${a}" ${v===a?'selected':''}>${b}</option>`).join('')}</select>`;
-if(t==='logo')return`<label>${l}</label><div class="grid"><div class="card" style="margin:0;padding:.6rem"><div class="hd"><div class="lg" id="lgp">${v?`<img src="${esc(v)}" alt="">`:'<span id="lgp_em">'+vico(it)+'</span>'}</div><div class="mu">لوگو</div></div><input id="x_logo" type="file" accept="image/*" hidden><button type="button" class="btn alt" id="x_lgp" style="margin-top:.4rem;width:100%;padding:.4rem .5rem;font-size:.85rem">انتخاب لوگو</button><div class="quick" style="margin:.4rem 0 0"><button type="button" class="btn alt" id="lgx" style="width:100%;padding:.4rem .5rem;font-size:.85rem">حذف</button></div></div><div class="card" style="margin:0;padding:.6rem"><div class="hd"><div class="lg" id="bgp_img">${R.bg?`<img src="${esc(R.bg)}" alt="">`:'<span style="font-size:1.4rem">🖼️</span>'}</div><div class="mu">پس‌زمینه</div></div><button type="button" class="btn alt" id="x_bgp" style="margin-top:.4rem;width:100%;padding:.4rem .5rem;font-size:.85rem">انتخاب عکس</button><div class="quick" style="margin:.4rem 0 0"><button type="button" class="btn del" id="x_bgx" style="width:100%;padding:.4rem .5rem;font-size:.85rem">حذف</button></div></div></div><input type="file" id="x_bg_f" accept="image/*" hidden><div class="err" id="bgm"></div>`;
+if(t==='logo')return`<label>${l}</label><div class="grid"><div class="card" style="margin:0;padding:.6rem"><div class="hd"><div class="lg" id="lgp">${v?`<img src="${esc(v)}" alt="">`:'<span id="lgp_em">'+vico(it)+'</span>'}</div><div class="mu">لوگو</div></div><input id="x_logo" type="file" accept="image/*" hidden><button type="button" class="btn alt" id="x_lgp" style="margin-top:.4rem;width:100%;padding:.4rem .5rem;font-size:.85rem">انتخاب لوگو</button><div class="quick" style="margin:.4rem 0 0"><button type="button" class="btn del" id="lgx" style="width:100%;padding:.4rem .5rem;font-size:.85rem">حذف</button></div></div><div class="card" style="margin:0;padding:.6rem"><div class="hd"><div class="lg" id="bgp_img">${R.bg?`<img src="${esc(R.bg)}" alt="">`:'<span style="font-size:1.4rem">🖼️</span>'}</div><div class="mu">پس‌زمینه</div></div><button type="button" class="btn alt" id="x_bgp" style="margin-top:.4rem;width:100%;padding:.4rem .5rem;font-size:.85rem">انتخاب عکس</button><div class="quick" style="margin:.4rem 0 0"><button type="button" class="btn del" id="x_bgx" style="width:100%;padding:.4rem .5rem;font-size:.85rem">حذف</button></div></div></div><input type="file" id="x_bg_f" accept="image/*" hidden><div class="err" id="bgm"></div>`;
 if(t==='date')return`<label>${l}</label>${dpick(k,v)}`;
 if(t==='area')return`<label>${l}</label><textarea id="x_${k}" rows="2">${esc(v)}</textarea>`;
 return`<label>${l}${t==='date'?' (میلادی: '+(v||'')+')':''}</label><input id="x_${k}" type="${t}" ${t==='number'?'step="any" min="0" inputmode="decimal"':''} value="${esc(v)}">`}).join('')+
@@ -216,7 +217,7 @@ for(const[k,,t]of d.f){if(t==='ro')continue;if(t==='logo'){v[k]=cur.logo;continu
 for(const r of d.req)if(v[r]===''||v[r]===undefined)return $('#err').textContent='پر کردن همه‌ی فیلدهای ضروری لازم است.';
 for(const[k,,t]of d.f)if(t==='number'&&v[k]!==''&&!(+v[k]>=0))return $('#err').textContent='عدد واردشده معتبر نیست.';
 if(cur.kind==='fuel'){if(!(+v.l>0))return $('#err').textContent='مقدار لیتر باید بیشتر از صفر باشد.';if(v.total===''&&v.ppl!=='')v.total=String(Math.round(v.l*v.ppl*100)/100)}
-if(cur.kind==='bike')Object.assign(S.bike,v);else if(cur.kind==='odo')S.odo=+v.odo;
+if(cur.kind==='bike')Object.assign(S.bike,v);else if(cur.kind==='odo'){S.odo=+v.odo;S.ops.push({id:uid(),date:today(),cat:'other',title:'به‌روزرسانی کیلومتر',km:String(+v.odo),labor:'',parts:''})}
 else if(cur.kind==='vnew'){const nv=blank({type:v.type||'motorcycle',brand:v.brand,model:v.model,cc:v.cc,tank:v.tank,logo:''},S.cal,S.cur);nv.odo=+v.odo||0;const id=uid();R.vehicles[id]=nv;R.active=id;S=nv}
 else if(cur.kind==='oil'){const q=v.qty?'مقدار روغن: '+v.qty+' لیتر':'';S.ops.push({id:uid(),date:v.date,cat:'maintenance',title:v.filter?'تعویض روغن و فیلتر روغن':'تعویض روغن',km:v.km,labor:v.labor,parts:v.parts,place:v.place,notes:[q,v.notes].filter(Boolean).join(' — ')});S.sched.forEach(s=>{if(s.name==='روغن موتور'||(v.filter&&s.name==='فیلتر روغن')){s.ld=v.date;s.lk=v.km;if(v.ik!==''&&s.name==='روغن موتور')s.ik=v.ik}});if(+v.km>S.odo)S.odo=+v.km}
 else{if(cur.kind==='op'){if(v.svc){const s=S.sched.find(x=>x.name===v.svc);if(s){s.ld=v.date;s.lk=v.km!==''?v.km:String(S.odo);if(v.sik!=='')s.ik=v.sik}}delete v.svc;delete v.sik}
