@@ -4,6 +4,7 @@ node_modules/
 local.properties
 *.jks
 *.keystore
+android/keystore.properties
 .env
 .env.*
 

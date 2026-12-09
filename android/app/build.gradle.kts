@@ -17,11 +17,22 @@ val copyWebAssets = tasks.register<Copy>("copyWebAssets") {
     into(generatedAssets)
 }
 
-// Signing: set KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD in
-// the environment (the GitHub workflow does this). Without a keystore the
-// release build falls back to the debug key so the APK stays installable.
-val keystorePath = System.getenv("KEYSTORE_FILE")
-val hasReleaseKeystore = keystorePath != null && !keystorePath.isNullOrBlank() && file(keystorePath).exists()
+// Signing: the release build must use your own release key. Bazaar (and
+// Google Play) refuse a package signed with the Android debug key, so this
+// build has no fallback to the debug key. Give the key in
+// android/keystore.properties (see keystore.properties.example) or in the
+// environment: KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD.
+val keystoreProperties = java.util.Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingSetting(property: String, env: String): String? =
+    keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+
+val keystorePath = signingSetting("storeFile", "KEYSTORE_FILE")
+val hasReleaseKeystore = keystorePath != null && file(keystorePath).exists()
 
 android {
     namespace = "ir.motomanager.app"
@@ -39,9 +50,10 @@ android {
         signingConfigs {
             create("release") {
                 storeFile = file(keystorePath!!)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS") ?: "motomanager"
-                keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")
+                storePassword = signingSetting("storePassword", "KEYSTORE_PASSWORD")
+                keyAlias = signingSetting("keyAlias", "KEY_ALIAS") ?: "motomanager"
+                keyPassword = signingSetting("keyPassword", "KEY_PASSWORD")
+                    ?: signingSetting("storePassword", "KEYSTORE_PASSWORD")
             }
         }
     }
@@ -49,11 +61,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else null
         }
     }
 
@@ -70,6 +78,20 @@ android {
 
     packaging {
         resources.excludes += setOf("META-INF/*.kotlin_module", "META-INF/LICENSE*")
+    }
+}
+
+// Stop a release build early when there is no release key, instead of
+// producing an APK that the store rejects.
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    doFirst {
+        if (!hasReleaseKeystore) {
+            throw org.gradle.api.GradleException(
+                "No release key found. Bazaar rejects APKs signed with the debug key. " +
+                    "Create android/keystore.properties (see keystore.properties.example) " +
+                    "or set KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD."
+            )
+        }
     }
 }
 

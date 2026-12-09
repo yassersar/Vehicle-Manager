@@ -53,10 +53,24 @@ python3 -m http.server 8080
 
 **ساخت روی کامپیوتر خودتان** (نیازمند JDK 17 و Android SDK):
 
+ابتدا فایل `android/keystore.properties.example` را به `android/keystore.properties` کپی کنید و مقادیر کلید خودتان را در آن بگذارید (این فایل و فایل `.jks` در git ذخیره نمی‌شوند).
+
 ```
 cd android
-gradle :app:assembleRelease   # خروجی: android/app/build/outputs/apk/release/
+gradle :app:assembleRelease   # خروجی: android/app/build/outputs/apk/release/app-release.apk
 ```
+
+بدون کلید release، build با پیام خطا متوقف می‌شود؛ برنامه دیگر با کلید debug امضا نمی‌شود.
+
+## انتشار در کافه‌بازار
+
+کافه‌بازار بسته‌ای را که با کلید debug امضا شده باشد نمی‌پذیرد و پیام «بسته نباید با کلید دیباگ امضا شده باشد» می‌دهد.
+
+1. از تب **Actions** ← آخرین اجرای `Android APK` ← بخش **Artifacts** فایل `Vehicle_manager-apk` را دانلود کنید و `Vehicle_manager.apk` را از آن بردارید. به این فایل می‌گویند release APK.
+2. فایل `app-debug.apk` را آپلود نکنید. این فایل خروجی `assembleDebug` است، با کلید debug امضا می‌شود و برای انتشار ساخته نشده است.
+3. کلید امضا باید ثابت بماند. اگر secretها را نسازید، هر build یک کلید موقت تازه می‌گیرد و بازار نسخه‌های بعدی را نمی‌پذیرد. پس هر چهار secret جدول بالا را یک بار بسازید و نگه دارید.
+4. هر نسخه‌ی تازه باید `versionCode` بزرگ‌تری داشته باشد. این مقدار در workflow از شماره‌ی اجرا (`GITHUB_RUN_NUMBER`) می‌آید، پس دوباره آپلود یک APK قدیمی را انجام ندهید.
+5. اگر کلید را گم کنید، دیگر نمی‌توانید همان برنامه را به‌روزرسانی کنید. از فایل `.jks` و رمزهایش پشتیبان بگیرید.
 
 فایل‌های `web/` هنگام build خودکار داخل assets برنامه کپی می‌شوند، پس فقط یک نسخه از برنامه نگه‌داری می‌شود.
 
