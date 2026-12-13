@@ -96,6 +96,25 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk dist/Vehicle_manager.apk
           ls -lh dist
 
+      # Cafe Bazaar rejects an APK signed with the debug key, so the run summary
+      # always shows which key signed this build.
+      - name: Check APK signature
+        run: |
+          set -euo pipefail
+          APK=dist/Vehicle_manager.apk
+          APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/34.0.0/apksigner"
+          CERTS=$("$APKSIGNER" verify --print-certs "$APK")
+          echo "$CERTS" | head -8
+          {
+            echo "## APK signature"
+            echo '```'
+            echo "$CERTS" | head -6
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if echo "$CERTS" | grep -qi "Android Debug"; then
+            echo "::warning::This APK is signed with the debug key. Cafe Bazaar does not accept it. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD to the repository secrets; see store/README.md."
+          fi
+
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
