@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   apk:
-    name: Build APK
+    name: Build and verify APK
     runs-on: ubuntu-latest
 
     steps:
@@ -38,7 +38,7 @@ jobs:
       - name: Test web logic
         run: node --test tests/vehicle-manager.test.cjs
 
-      - name: Set app version and prepare release signing
+      - name: Configure permanent release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -46,17 +46,18 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          VERSION_CODE=$(( GITHUB_RUN_NUMBER > 20 ? GITHUB_RUN_NUMBER : 20 ))
+          VERSION_CODE=$(( GITHUB_RUN_NUMBER > 21 ? GITHUB_RUN_NUMBER : 21 ))
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           echo "VERSION_NAME=1.0.$VERSION_CODE" >> "$GITHUB_ENV"
           if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_PASSWORD" ]]; then
             echo "HAS_RELEASE_KEY=false" >> "$GITHUB_ENV"
-            echo "::warning::Release key not configured. Only the separate test APK will be built; no temporary release key will be generated."
+            echo "ALLOW_UNSIGNED_RELEASE=true" >> "$GITHUB_ENV"
+            echo "::notice::No secrets configured. Building an unsigned release for offline signing. Never install or publish it."
             exit 0
           fi
           umask 077
           mkdir -p "$RUNNER_TEMP/keystore"
-          KS="$RUNNER_TEMP/keystore/release.jks"
+          KS="$RUNNER_TEMP/keystore/release.p12"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS"
           {
             echo "HAS_RELEASE_KEY=true"
@@ -66,31 +67,13 @@ jobs:
             echo "KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      - name: Build separate test APK
-        working-directory: android
-        run: gradle --no-daemon :app:assembleDebug
-
-      - name: Collect and verify test APK
-        run: |
-          mkdir -p dist-test
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist-test/Vehicle_manager-test.apk
-          "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/34.0.0/apksigner" verify --print-certs dist-test/Vehicle_manager-test.apk
-
-      - name: Upload test APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: Vehicle_manager-test-apk
-          path: dist-test/Vehicle_manager-test.apk
-          if-no-files-found: error
-
       - name: Build release APK
-        if: env.HAS_RELEASE_KEY == 'true'
         working-directory: android
         run: |
           set -o pipefail
           gradle --no-daemon :app:assembleRelease 2>&1 | tee gradle-build.log
 
-      - name: Check release signing certificate
+      - name: Verify permanent certificate
         if: env.HAS_RELEASE_KEY == 'true'
         run: |
           set -euo pipefail
@@ -98,20 +81,39 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk dist/Vehicle_manager.apk
           CERTS=$("${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/34.0.0/apksigner" verify --print-certs dist/Vehicle_manager.apk)
           echo "$CERTS"
-          EXPECTED=05ddddf3a85000aeb987a772834434290fc96acd9646d515c3b2cf5531a1bc71
+          EXPECTED=7135932a23376ade42ab9cb0abb53818b28aa924cce17778de36fcaf09f2fc4b
           if ! grep -qi "$EXPECTED" <<< "$CERTS"; then
-            echo "::error::Release certificate differs from version 1.0.19; refusing to publish an incompatible update. Use the separate test APK."
+            echo "::error::Release certificate does not match the permanent app-signing certificate. Refusing an incompatible update."
             exit 1
           fi
 
-      - name: Upload release APK
+      - name: Upload signed release APK
         if: env.HAS_RELEASE_KEY == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: Vehicle_manager-apk
+          name: Vehicle_manager-release-apk
           path: dist/Vehicle_manager.apk
+          if-no-files-found: error
+
+      - name: Prepare offline signing bundle
+        if: env.HAS_RELEASE_KEY == 'false'
+        run: |
+          set -euo pipefail
+          TOOLS="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/34.0.0"
+          mkdir -p dist-unsigned
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk dist-unsigned/Vehicle_manager-unsigned.apk
+          "$TOOLS/zipalign" -c -v 4 dist-unsigned/Vehicle_manager-unsigned.apk
+          cp "$TOOLS/lib/apksigner.jar" dist-unsigned/
+          printf '%s\n' 'UNSIGNED: not installable. Sign offline using the permanent release certificate.' > dist-unsigned/README.txt
+
+      - name: Upload offline signing bundle (unsigned)
+        if: env.HAS_RELEASE_KEY == 'false'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Vehicle_manager-offline-signing-UNSIGNED
+          path: dist-unsigned/
           if-no-files-found: error
 
       - name: Remove signing key
         if: always()
-        run: rm -f "$RUNNER_TEMP/keystore/release.jks"
+        run: rm -f "$RUNNER_TEMP/keystore/release.p12"

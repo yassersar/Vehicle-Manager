@@ -19,42 +19,39 @@
 
 فونت برنامه داخل خودش است و هیچ درخواست اینترنتی ندارد؛ به همین دلیل مجوز `INTERNET` از برنامه حذف شد.
 
-## ۱. کلید امضا (مهم‌ترین قدم)
+## ۱. کلید امضای دائمی
 
-بازار برنامه‌ی امضاشده با کلید Debug را قبول نمی‌کند. یک کلید Release بسازید و همیشه همان را نگه دارید؛ اگر گم شود، دیگر نمی‌توانید نسخه‌ی جدید بدهید.
+از نسخه‌ی ۱.۰.۲۱ برنامه با کلید دائمی انتشار امضا می‌شود. کلید قبلیِ موقت در دسترس نبود؛ بنابراین گذار به این نسخه یک بار نیاز به نصب تازه دارد. برای حفظ اطلاعات، ابتدا پشتیبان تهیه کنید و بعد از نصب بازیابی کنید.
 
-روی کامپیوتر خودتان (Android Studio → Terminal، یا هر جایی که JDK دارد):
+**فقط از کلید دائمی موجود استفاده کنید، نه یک کلید تازه.** مشخصات عمومی کلید:
+
+- نام مستعار: `motomanager-release`
+- نوع KeyStore: PKCS12
+- SHA-256 گواهی: `7135932a23376ade42ab9cb0abb53818b28aa924cce17778de36fcaf09f2fc4b`
+
+فایل کلید رمزدار، رمز و پشتیبان آن را خارج از مخزن عمومی و در جای امن جداگانه نگه دارید.
+
+در صورت تنظیم امضای خودکار، در GitHub → **Settings → Secrets and variables → Actions** این چهار Secret را از **همان کلید موجود** وارد کنید:
+
+- `ANDROID_KEYSTORE_BASE64`: Base64 فایل KeyStore دائمی
+- `ANDROID_KEYSTORE_PASSWORD`: رمز KeyStore
+- `ANDROID_KEY_ALIAS`: `motomanager-release`
+- `ANDROID_KEY_PASSWORD`: رمز کلید (همان رمز KeyStore در PKCS12)
+
+هیچ‌وقت کلید یا رمز را در commit، فایل لاگ، issue یا artifact عمومی نگذارید. Workflow کلید موقت تولید نمی‌کند و فقط APK با اثر انگشت بالا را به‌عنوان نسخه امضاشده منتشر می‌کند.
+
+## ۲. گرفتن APK برای انتشار
+
+اجرای Android APK را از Actions دریافت کنید. اگر Secrets تنظیم باشد، artifact با نام `Vehicle_manager-release-apk` شامل APK امضاشده است. در غیر این صورت artifact `Vehicle_manager-offline-signing-UNSIGNED` فقط برای امضای آفلاین با کلید دائمی است و خود آن قابل نصب یا انتشار نیست.
+
+برای امضای آفلاین با apksigner رسمی Android SDK:
 
 ```bash
-keytool -genkeypair -v \
-  -keystore vehicle-manager-release.jks \
-  -alias vehicle-manager \
-  -keyalg RSA -keysize 2048 -validity 10000 \
-  -dname "CN=Vehicle_manager, O=Vehicle_manager, C=IR"
+apksigner sign --ks /safe/path/Vehicle-Manager-release-keystore.p12   --ks-key-alias motomanager-release --out Vehicle_manager.apk Vehicle_manager-unsigned.apk
+apksigner verify --verbose --print-certs Vehicle_manager.apk
 ```
 
-سپس فایل را به Base64 تبدیل کنید:
-
-```bash
-base64 -w0 vehicle-manager-release.jks > keystore.b64     # لینوکس / Git Bash
-```
-
-در گیت‌هاب → **Settings → Secrets and variables → Actions** این چهار Secret را بسازید:
-
-- `ANDROID_KEYSTORE_BASE64` = محتوای فایل `keystore.b64`
-- `ANDROID_KEYSTORE_PASSWORD` = رمز KeyStore
-- `ANDROID_KEY_ALIAS` = `vehicle-manager`
-- `ANDROID_KEY_PASSWORD` = رمز کلید
-
-بعد از این کار، هر بیلد با همان کلید امضا می‌شود. در صفحه‌ی هر اجرا، بخش **APK signature** نشان می‌دهد با چه کلیدی امضا شده است؛ اگر بنویسد `CN=Android Debug` آن APK به بازار نمی‌خورد.
-
-فایل `.jks` و `keystore.b64` را در گیت نگذارید (`.gitignore` آن‌ها را رد می‌کند). از کلید یک نسخه‌ی پشتیبان جای امن نگه دارید.
-
-## ۲. گرفتن APK برای بازار
-
-1. اجرای `Android APK` را در تب Actions باز کنید.
-2. فایل `Vehicle_manager.apk` را از بخش Artifacts دانلود کنید.
-3. اگر بخش APK signature کلید شما را نشان می‌دهد، فایل آماده‌ی آپلود است.
+اثر انگشت SHA-256 باید با مقدار فوق منطبق باشد؛ رمز را در فرمان، لاگ یا گیت ننویسید.
 
 ## ۳. آپلود در پیشخان
 
