@@ -61,6 +61,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+        }
         release {
             isMinifyEnabled = false
             signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else null
