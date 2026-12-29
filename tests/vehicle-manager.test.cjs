@@ -95,3 +95,27 @@ test('native backup does not claim success before callback',()=>{
  t.run("backupResult('cancel')");assert.match(t.el('#bkp_msg').textContent,/لغو/);
  t.run("doBackup();backupResult('ok')");assert.match(t.el('#bkp_msg').textContent,/ذخیره شد/);
 });
+
+test('string odometers crossing 10,000 and weighted mean survive an upgrade',()=>{
+ const t=boot();
+ t.run(`S.fuel=[
+ {id:'c',km:'10200',date:'2026-12-04',l:'5',full:true},
+ {id:'a',km:'9900',date:'2026-12-01',l:'9',full:true},
+ {id:'p',km:'9999',date:'2026-12-02',l:'2.5',full:false},
+ {id:'b',km:'10100',date:'2026-12-03',l:'3.5',full:true}];save()`);
+ const u=boot(t.store);
+ assert.deepEqual(json(u.run('cons().map(x=>x.v)')),[3,5]);
+ assert.equal(u.run('averageFuel(cons())'),11/300*100);
+ const view=u.run('fuel()');
+ assert.match(view,/۶ لیتر در ۲۰۰ کیلومتر/);
+ assert.match(view,/میانگین ۳٫۶۷|میانگین ۳\.۶۷/);
+ assert.doesNotMatch(view,/میانگین قیمت/);
+ assert.equal(u.run('S.fuel.length'),4);
+});
+test('ignore zero distance and incomplete ranges, resume at next full tank',()=>{
+ const t=boot();
+ t.run(`S.fuel=['100','100','110','120','220','240'].map((km,i)=>({
+ km,date:'2026-12-0'+(i+1),l:'4',full:i!==2&&i!==5,miss:i===2}))`);
+ assert.deepEqual(json(t.run('cons().map(x=>x.v)')),[4]);
+ assert.equal(t.run('averageFuel([])'),null);
+});
