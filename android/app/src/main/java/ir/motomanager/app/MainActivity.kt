@@ -27,12 +27,16 @@ class MainActivity : Activity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingBackup: String? = null
 
-    /** Lets the page save a backup file through the system file picker. */
+    /** Returns the result only after the SAF output stream has been closed. */
     inner class BackupBridge {
         @JavascriptInterface
+        fun supportsResult(): Boolean = true
+
+        @JavascriptInterface
         fun save(name: String, content: String) {
-            pendingBackup = content
             runOnUiThread {
+                if (pendingBackup != null) return@runOnUiThread
+                pendingBackup = content
                 try {
                     startActivityForResult(
                         Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -42,10 +46,17 @@ class MainActivity : Activity() {
                         },
                         REQ_SAVE
                     )
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     pendingBackup = null
+                    reportBackupResult("error")
                 }
             }
+        }
+    }
+
+    private fun reportBackupResult(status: String) {
+        if (this::webView.isInitialized) {
+            webView.evaluateJavascript("window.backupResult && window.backupResult('$status')", null)
         }
     }
 
@@ -91,14 +102,23 @@ class MainActivity : Activity() {
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest
-                ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+                ): WebResourceResponse? {
+                    val url = request.url
+                    return if (url.scheme == "https" && url.host == WebViewAssetLoader.DEFAULT_DOMAIN &&
+                        url.path?.startsWith("/assets/") == true) {
+                        assetLoader.shouldInterceptRequest(url)
+                    } else {
+                        WebResourceResponse("text/plain", "UTF-8", java.io.ByteArrayInputStream(byteArrayOf()))
+                    }
+                }
 
                 override fun shouldOverrideUrlLoading(
                     view: WebView,
                     request: WebResourceRequest
                 ): Boolean {
                     val url = request.url
-                    if (url.host == WebViewAssetLoader.DEFAULT_DOMAIN) return false
+                    if (url.scheme == "https" && url.host == WebViewAssetLoader.DEFAULT_DOMAIN && url.path?.startsWith("/assets/") == true) return false
+                    if (!request.isForMainFrame || url.scheme !in listOf("https", "http", "mailto", "tel")) return true
                     // Everything else (tel:, mailto:, external sites) opens outside the app.
                     return try {
                         startActivity(Intent(Intent.ACTION_VIEW, url))
@@ -129,17 +149,21 @@ class MainActivity : Activity() {
             REQ_SAVE -> {
                 val content = pendingBackup
                 pendingBackup = null
-                if (resultCode == RESULT_OK && content != null) {
-                    val uri = data?.data
-                    if (uri != null) {
-                        try {
-                            contentResolver.openOutputStream(uri)?.use {
-                                it.write(content.toByteArray(Charsets.UTF_8))
-                            }
-                        } catch (e: Exception) {
-                            // Nothing else to do: the page keeps its data in localStorage.
-                        }
+                val uri = data?.data
+                if (resultCode != RESULT_OK) {
+                    reportBackupResult("cancel")
+                } else if (uri == null || content == null) {
+                    reportBackupResult("error")
+                } else {
+                    val status = try {
+                        val stream = contentResolver.openOutputStream(uri, "wt")
+                            ?: throw java.io.IOException("No output stream")
+                        stream.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                        "ok"
+                    } catch (_: Exception) {
+                        "error"
                     }
+                    reportBackupResult(status)
                 }
             }
         }

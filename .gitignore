@@ -4,6 +4,11 @@ node_modules/
 local.properties
 *.jks
 *.keystore
+*.p12
+*.pfx
+*keystore.b64
+*keystore.base64.txt
+*release-password.txt
 android/keystore.properties
 .env
 .env.*

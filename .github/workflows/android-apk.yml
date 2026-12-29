@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   apk:
-    name: Build APK
+    name: Build and verify APK
     runs-on: ubuntu-latest
 
     steps:
@@ -35,7 +35,10 @@ jobs:
       - name: Install SDK packages
         run: sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
-      - name: Prepare signing key
+      - name: Test web logic
+        run: node --test tests/vehicle-manager.test.cjs
+
+      - name: Configure permanent release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -43,32 +46,25 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/keystore"
-          KS="$RUNNER_TEMP/keystore/release.jks"
-          ALIAS="${ANDROID_KEY_ALIAS:-motomanager}"
-          PASS="${ANDROID_KEYSTORE_PASSWORD:-motomanager}"
-
-          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-            echo "Using the keystore from repository secrets."
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS"
-          else
-            echo "No ANDROID_KEYSTORE_BASE64 secret found; generating a temporary key."
-            echo "::warning::Add ANDROID_KEYSTORE_BASE64 to keep one signing key, otherwise each build is signed with a new key and cannot update an installed APK."
-            keytool -genkeypair -noprompt \
-              -keystore "$KS" \
-              -alias "$ALIAS" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$PASS" -keypass "${ANDROID_KEY_PASSWORD:-$PASS}" \
-              -dname "CN=Vehicle_manager, O=Vehicle_manager, C=IR"
+          VERSION_CODE=$(( GITHUB_RUN_NUMBER > 21 ? GITHUB_RUN_NUMBER : 21 ))
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=1.0.$VERSION_CODE" >> "$GITHUB_ENV"
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "HAS_RELEASE_KEY=false" >> "$GITHUB_ENV"
+            echo "ALLOW_UNSIGNED_RELEASE=true" >> "$GITHUB_ENV"
+            echo "::notice::No secrets configured. Building an unsigned release for offline signing. Never install or publish it."
+            exit 0
           fi
-
+          umask 077
+          mkdir -p "$RUNNER_TEMP/keystore"
+          KS="$RUNNER_TEMP/keystore/release.p12"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS"
           {
+            echo "HAS_RELEASE_KEY=true"
             echo "KEYSTORE_FILE=$KS"
-            echo "KEY_ALIAS=$ALIAS"
-            echo "KEYSTORE_PASSWORD=$PASS"
-            echo "KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$PASS}"
-            echo "VERSION_CODE=${GITHUB_RUN_NUMBER}"
-            echo "VERSION_NAME=1.0.${GITHUB_RUN_NUMBER}"
+            echo "KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            echo "KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+            echo "KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
       - name: Build release APK
@@ -77,47 +73,47 @@ jobs:
           set -o pipefail
           gradle --no-daemon :app:assembleRelease 2>&1 | tee gradle-build.log
 
-      # On a failed build, put the Gradle error lines in the run annotations so
-      # they are visible without opening the full log.
-      - name: Show build errors
-        if: failure()
-        working-directory: android
-        run: |
-          test -f gradle-build.log || exit 0
-          grep -E "What went wrong|^e: |error:|Caused by:|Execution failed|Unresolved reference|^> " gradle-build.log | head -40 | while IFS= read -r line; do
-            echo "::error::$line"
-          done
-          exit 0
-
-      - name: Collect APK
+      - name: Verify permanent certificate
+        if: env.HAS_RELEASE_KEY == 'true'
         run: |
           set -euo pipefail
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk dist/Vehicle_manager.apk
-          ls -lh dist
-
-      # Cafe Bazaar rejects an APK signed with the debug key, so the run summary
-      # always shows which key signed this build.
-      - name: Check APK signature
-        run: |
-          set -euo pipefail
-          APK=dist/Vehicle_manager.apk
-          APKSIGNER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/34.0.0/apksigner"
-          CERTS=$("$APKSIGNER" verify --print-certs "$APK")
-          echo "$CERTS" | head -8
-          {
-            echo "## APK signature"
-            echo '```'
-            echo "$CERTS" | head -6
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          if echo "$CERTS" | grep -qi "Android Debug"; then
-            echo "::warning::This APK is signed with the debug key. Cafe Bazaar does not accept it. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD to the repository secrets; see store/README.md."
+          CERTS=$("${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/34.0.0/apksigner" verify --print-certs dist/Vehicle_manager.apk)
+          echo "$CERTS"
+          EXPECTED=7135932a23376ade42ab9cb0abb53818b28aa924cce17778de36fcaf09f2fc4b
+          if ! grep -qi "$EXPECTED" <<< "$CERTS"; then
+            echo "::error::Release certificate does not match the permanent app-signing certificate. Refusing an incompatible update."
+            exit 1
           fi
 
-      - name: Upload APK
+      - name: Upload signed release APK
+        if: env.HAS_RELEASE_KEY == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: Vehicle_manager-apk
+          name: Vehicle_manager-release-apk
           path: dist/Vehicle_manager.apk
           if-no-files-found: error
+
+      - name: Prepare offline signing bundle
+        if: env.HAS_RELEASE_KEY == 'false'
+        run: |
+          set -euo pipefail
+          TOOLS="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/34.0.0"
+          mkdir -p dist-unsigned
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk dist-unsigned/Vehicle_manager-unsigned.apk
+          "$TOOLS/zipalign" -c -v 4 dist-unsigned/Vehicle_manager-unsigned.apk
+          cp "$TOOLS/lib/apksigner.jar" dist-unsigned/
+          printf '%s\n' 'UNSIGNED: not installable. Sign offline using the permanent release certificate.' > dist-unsigned/README.txt
+
+      - name: Upload offline signing bundle (unsigned)
+        if: env.HAS_RELEASE_KEY == 'false'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Vehicle_manager-offline-signing-UNSIGNED
+          path: dist-unsigned/
+          if-no-files-found: error
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/keystore/release.p12"

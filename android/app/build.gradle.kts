@@ -35,6 +35,8 @@ fun signingSetting(property: String, env: String): String? =
 
 val keystorePath = signingSetting("storeFile", "KEYSTORE_FILE")
 val hasReleaseKeystore = keystorePath != null && file(keystorePath).exists()
+// An explicitly requested unsigned APK can be signed offline by the release owner.
+val allowUnsignedRelease = System.getenv("ALLOW_UNSIGNED_RELEASE") == "true"
 
 android {
     namespace = "ir.motomanager.app"
@@ -44,8 +46,8 @@ android {
         applicationId = "ir.motomanager.app"
         minSdk = 23
         targetSdk = 34
-        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = System.getenv("VERSION_NAME") ?: "1.0"
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 21
+        versionName = System.getenv("VERSION_NAME") ?: "1.0.21"
     }
 
     if (hasReleaseKeystore) {
@@ -61,6 +63,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+        }
         release {
             isMinifyEnabled = false
             signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else null
@@ -83,11 +89,11 @@ android {
     }
 }
 
-// Stop a release build early when there is no release key, instead of
-// producing an APK that the store rejects.
+// Refuse an accidental unsigned release; opt in only for a separately
+// labelled offline-signing artifact, never an installable APK.
 tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
     doFirst {
-        if (!hasReleaseKeystore) {
+        if (!hasReleaseKeystore && !(allowUnsignedRelease && name == "assembleRelease")) {
             throw org.gradle.api.GradleException(
                 "No release key found. Bazaar rejects APKs signed with the debug key. " +
                     "Create android/keystore.properties (see keystore.properties.example) " +

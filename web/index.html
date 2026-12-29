@@ -46,8 +46,10 @@ label{display:block;margin:.5rem 0 .15rem;font-size:.85rem;color:var(--mu)}
 input:not([type=checkbox]),select,textarea{width:100%;background:var(--inp);border:1px solid var(--ln);border-radius:.4rem;padding:.5rem}
 .chk{display:flex;gap:.5rem;align-items:center;margin:.5rem 0}.chk label{margin:0;color:var(--ink)}
 .err{color:var(--bd);font-size:.85rem;min-height:1.2rem}
-.bars{display:flex;align-items:flex-end;gap:4px;height:70px;margin-top:.5rem}
-.bars i{flex:1;background:var(--ac);border-radius:3px 3px 0 0;min-height:3px}
+.fuelRange{margin:.85rem 0}
+.fuelRange header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.3rem}
+.fuelTrack{height:8px;background:var(--ln);border-radius:8px;overflow:hidden;margin:.35rem 0}
+.fuelTrack i{display:block;height:100%;background:var(--ac);border-radius:inherit;min-width:2px}
 </style>
 <meta name="theme-color" content="#0b6b73">
 <link rel="manifest" href="manifest.webmanifest">
@@ -78,53 +80,120 @@ function j2g(jy,jm,jd){jy+=1595;let d=-355668+365*jy+Math.floor(jy/33)*8+Math.fl
 let gy=400*Math.floor(d/146097);d%=146097;if(d>36524){gy+=100*Math.floor(--d/36524);d%=36524;if(d>=365)d++}
 gy+=4*Math.floor(d/1461);d%=1461;if(d>365){gy+=Math.floor((d-1)/365);d=(d-1)%365}
 let gd=d+1;const s=[0,31,(gy%4==0&&gy%100!=0)||gy%400==0?29:28,31,30,31,30,31,31,30,31,30,31];let gm;for(gm=0;gm<13&&gd>s[gm];gm++)gd-=s[gm];return[gy,gm,gd]}
-function dpick(k,iso){iso=iso||today();if(S.cal!=='jalali')return`<input id="x_${k}" type="date" value="${esc(iso)}">`;
-const cy=g2j(...today().split('-').map(Number))[0],j=g2j(...iso.split('-').map(Number));
+function dpick(k,iso,optional=false){iso=iso||(optional?'':today());if(S.cal!=='jalali')return`<input id="x_${k}" type="date" value="${esc(iso)}">`;
+const cy=g2j(...today().split('-').map(Number))[0],j=iso?g2j(...iso.split('-').map(Number)):['','',''];
 const a=Math.min(cy-6,j[0]||cy),b=Math.max(cy+1,j[0]||cy),o=(v,t,s)=>`<option value="${v}" ${String(s)===String(v)?'selected':''}>${t}</option>`;
 let d=o('','روز',j[2]),m=o('','ماه',j[1]),y=o('','سال',j[0]);
 for(let i=1;i<=31;i++)d+=o(i,fa(i),j[2]);JM.forEach((n,i)=>m+=o(i+1,n,j[1]));for(let i=b;i>=a;i--)y+=o(i,fa(i),j[0]);
 return`<div class="grid3"><select id="x_${k}_d">${d}</select><select id="x_${k}_m">${m}</select><select id="x_${k}_y">${y}</select></div>`}
-function dget(k){const y=$('#x_'+k+'_y');if(!y)return $('#x_'+k).value.trim();
+function dget(k){const y=$('#x_'+k+'_y');if(!y){const v=$('#x_'+k).value.trim();return !v||validDate(v)?v:null;}
 const jy=+y.value,jm=+$('#x_'+k+'_m').value,jd=+$('#x_'+k+'_d').value;if(!jy&&!jm&&!jd)return'';if(!jy||!jm||!jd)return null;
 const g=j2g(jy,jm,jd),b=g2j(...g);if(b[0]!==jy||b[1]!==jm||b[2]!==jd)return null;return g[0]+'-'+String(g[1]).padStart(2,'0')+'-'+String(g[2]).padStart(2,'0')}
 const comps=['روغن موتور','فیلتر روغن','فیلتر هوا','شمع','زنجیر','کیت دنده','لنت ترمز','روغن ترمز','لاستیک','باتری'];
 const vtypes={motorcycle:'موتورسیکلت',car:'خودرو'};
 function vico(b){return b&&b.type==='car'?'🚗':'🏍️'}
-function blank(b,cal,cur){return{bike:b,odo:0,cal:cal||'jalali',cur:cur||'تومان',fuel:[],ops:[],exp:[],sched:comps.map(n=>({id:uid(),name:n,ik:'',idays:'',lk:'',ld:''}))}}
-const KEY2='mm_multi',ONB='mm_onboarded';let R,S,onboard=false;
-try{R=JSON.parse(localStorage.getItem(KEY2))}catch(e){}
-if(!R||!R.vehicles||!R.vehicles[R.active]){let old=null;try{old=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(old&&old.bike){const id0=uid();R={active:id0,vehicles:{[id0]:old}}}
-else{let seen=false;try{seen=localStorage.getItem(ONB)==='1'}catch(e){}
-const id0=uid();R={active:id0,vehicles:{[id0]:blank({brand:'',model:'',cc:'',tank:'',logo:''},'jalali','تومان')}};onboard=!seen}}
-S=R.vehicles[R.active];
-Object.values(R.vehicles).forEach(v=>{if(v.cur==='ریال')v.cur='تومان'});
-function save(){try{localStorage.setItem(KEY2,JSON.stringify(R))}catch(e){}}
+function blank(b,cal,cur){return{bike:b,odo:0,cal:cal||'jalali',cur:cur||'تومان',fuel:[],ops:[],exp:[],sched:comps.map(n=>({id:uid(),name:n,ik:'',idays:'',lk:'',ld:'',manualLk:'',manualLd:''}))}}
+const KEY2='mm_multi',ONB='mm_onboarded';let R,S,onboard=false,storedRaw=null,recovery=false,lastSaved='',backupBusy=false;
+const copy=o=>JSON.parse(JSON.stringify(o));
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const plain=o=>o&&typeof o==='object'&&!Array.isArray(o);
+const idOK=x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,128}$/.test(x)&&!['__proto__','constructor','prototype'].includes(x);
+const safeNum=(x,optional=true)=>x===''||x==null?optional:(typeof x==='string'||typeof x==='number')&&Number.isFinite(+x)&&+x>=0;
+const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!Number.isNaN(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+const validImg=x=>x===''||x==null||(typeof x==='string'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(x));
+const textOK=x=>x==null||typeof x==='string';
+function services(e){return Array.isArray(e.services)?e.services:(e.svc?[e.svc]:[])}
+function oilType(e){return e.oil===true||e.title==='تعویض روغن'||e.title==='تعویض روغن و فیلتر روغن'}
+function migrateVehicle(v){
+ v.bike.type=v.bike.type||'motorcycle';v.bike.logo=v.bike.logo||'';
+ v.cal=v.cal||'jalali';v.cur=v.cur||'تومان';
+ for(const e of v.ops){if(oilType(e)&&!Array.isArray(e.services)){e.oil=true;const q=typeof e.notes==='string'&&e.notes.match(/^مقدار روغن: ([0-9.]+) لیتر/);if(q&&safeNum(q[1]))e.qty=q[1];e.filter=e.title==='تعویض روغن و فیلتر روغن';e.services=e.filter?['روغن موتور','فیلتر روغن']:['روغن موتور'];}}
+ for(const name of comps){if(!v.sched.some(s=>s.name===name))v.sched.push({id:uid(),name,ik:'',idays:'',lk:'',ld:'',manualLk:'',manualLd:''})}
+ for(const s of v.sched){
+  s.ik=s.ik??'';s.idays=s.idays??'';s.lk=s.lk??'';s.ld=s.ld??'';
+  if(!own(s,'manualLk')||!own(s,'manualLd')){
+   const matched=v.ops.some(e=>services(e).includes(s.name)&&e.date===s.ld&&String(e.km)===String(s.lk));
+   s.manualLk=matched?'':s.lk;s.manualLd=matched?'':s.ld;
+  }
+ }
+ recalcServices(v);
+}
+function recalcServices(v=S){
+ for(const s of v.sched){
+  let km=s.manualLk??'',date=s.manualLd??'';
+  const matches=v.ops.filter(e=>services(e).includes(s.name)).sort((a,b)=>a.date.localeCompare(b.date)||(+a.km||0)-(+b.km||0));
+  for(const e of matches){if(!date||e.date>date||(e.date===date&&(km===''||(+e.km||0)>=+km))){date=e.date;km=e.km??''}}
+  s.lk=km;s.ld=date;
+ }
+}
+function validatedBackup(d){
+ if(!plain(d)||!plain(d.vehicles)||!idOK(d.active)||!own(d.vehicles,d.active)||!validImg(d.bg)||d.schema>2)throw Error('ساختار فایل');
+ const entries=Object.entries(d.vehicles);if(!entries.length||entries.length>100)throw Error('تعداد وسایل');
+ for(const [id,v] of entries){
+  if(!idOK(id)||!plain(v)||!plain(v.bike)||!safeNum(v.odo,false)||!['jalali','gregorian',undefined].includes(v.cal)||!textOK(v.cur)||!['car','motorcycle',undefined,''].includes(v.bike.type)||!validImg(v.bike.logo))throw Error('مشخصات وسیله');
+  for(const k of ['brand','model'])if(!textOK(v.bike[k]))throw Error('نام وسیله');
+  for(const k of ['cc','tank'])if(!safeNum(v.bike[k]))throw Error('مشخصات وسیله');
+  for(const [key,ns,ts] of [['fuel',['km','l','ppl','total'],['station','notes']],['ops',['km','labor','parts','qty','ik','idays','sik','sdays'],['title','cat','place','notes','svc']],['exp',['amount'],['title','cat','notes']],['sched',['ik','idays','lk','manualLk'],['name']]]){
+   const rows=v[key];if(!Array.isArray(rows)||rows.length>100000)throw Error('سوابق');
+   const seen=new Set(),names=new Set();
+   for(const e of rows){
+    if(!plain(e)||!idOK(e.id)||seen.has(e.id)||ns.some(k=>!safeNum(e[k]))||ts.some(k=>!textOK(e[k])))throw Error('رکورد نامعتبر');seen.add(e.id);
+    if(key==='sched'){if((e.idays!=null&&e.idays!==''&&(!Number.isInteger(+e.idays)||+e.idays>36500))||!comps.includes(e.name)||names.has(e.name)||[e.ld,e.manualLd].some(x=>x!=null&&x!==''&&!validDate(x)))throw Error('سرویس');names.add(e.name)}
+    else if(!validDate(e.date))throw Error('تاریخ');
+    if(key==='fuel'&&(!safeNum(e.km,false)||!safeNum(e.l,false)||!(+e.l>0)||typeof e.full!=='boolean'||(e.miss!=null&&typeof e.miss!=='boolean')))throw Error('سوخت');
+    if(key==='ops'&&(!['maintenance','repair','part','inspection','adjustment','other'].includes(e.cat)||((e.services!==undefined&&(!Array.isArray(e.services)||e.services.some(x=>!comps.includes(x))))||(e.svc&&!comps.includes(e.svc)))))throw Error('عملیات');
+    if(key==='exp'&&(!safeNum(e.amount,false)||!['insurance','registration','equipment','travel','other'].includes(e.cat)))throw Error('هزینه');
+   }
+  }
+  migrateVehicle(v);
+ }
+ d.schema=2;return d;
+}
+try{
+ storedRaw=localStorage.getItem(KEY2);
+ if(storedRaw)R=validatedBackup(JSON.parse(storedRaw));
+ else{const old=JSON.parse(localStorage.getItem(KEY));if(old&&old.bike){const id=uid();R=validatedBackup({active:id,vehicles:{[id]:old}})}}
+}catch(e){recovery=true}
+if(!R){let seen=false;try{seen=localStorage.getItem(ONB)==='1'}catch(e){recovery=true}
+ const id=uid();R={schema:2,active:id,vehicles:{[id]:blank({brand:'',model:'',cc:'',tank:'',logo:''},'jalali','تومان')}};onboard=!seen&&!recovery}
+S=R.vehicles[R.active];lastSaved=JSON.stringify(R);
+function save(){
+ try{if(recovery)throw Error('recovery');const data=JSON.stringify(R);localStorage.setItem(KEY2,data);lastSaved=data;return true}
+ catch(e){R=JSON.parse(lastSaved);S=R.vehicles[R.active];alert(recovery?'ذخیره‌سازی متوقف است: ابتدا فایل پشتیبان معتبر را بازیابی کنید.':'ذخیره‌سازی انجام نشد. فضای ذخیره‌سازی را بررسی کنید؛ تغییرات اخیر اعمال نشد.');return false}
+}
 const setAll=(k,val)=>Object.values(R.vehicles).forEach(v=>{v[k]=val});
+const maxRecorded=()=>{let m=0;for(const e of S.fuel)m=Math.max(m,+e.km||0);for(const e of S.ops)m=Math.max(m,+e.km||0);for(const e of S.sched)m=Math.max(m,+e.lk||0);return m};
+function setCurrency(to){
+ if(!to||to===S.cur)return;
+ const iran=x=>x==='تومان'||x==='ریال';
+ if(Object.values(R.vehicles).some(v=>v.cur!==to&&(!iran(v.cur)||!iran(to)))){alert('تبدیل خودکار فقط بین ریال و تومان ممکن است. واحد پول پرونده‌های دیگر را ابتدا بررسی کنید.');render();return}
+ if(!confirm('همه مبالغ و قیمت سوخت به '+to+' تبدیل شوند؟')){render();return}
+ for(const v of Object.values(R.vehicles)){if(v.cur===to)continue;const factor=to==='ریال'?10:0.1;
+  for(const [rows,keys] of [[v.fuel,['ppl','total']],[v.ops,['labor','parts']],[v.exp,['amount']]])for(const e of rows)for(const k of keys)if(e[k]!==''&&e[k]!=null)e[k]=String(Math.round(+e[k]*factor*10000)/10000);
+  v.cur=to;
+ }
+ save();render();
+}
 let tab='home';
 const cats={maintenance:'سرویس',repair:'تعمیر',part:'تعویض قطعه',inspection:'بازدید',adjustment:'تنظیم',other:'سایر'};
 const ecats={insurance:'بیمه',registration:'پلاک',equipment:'تجهیزات',travel:'سفر',other:'سایر'};
 // Full-to-Full: litres between two full tanks / distance; segments with an unrecorded refuel are skipped
 function cons(){const f=[...S.fuel].sort((a,b)=>a.km-b.km||a.date.localeCompare(b.date)),o=[];let b=null,l=0,gap=false;
-for(const e of f){if(b===null){if(e.full)b=e.km;continue}l+=+e.l;gap=gap||e.miss;
-if(e.full){if(!gap&&e.km>b)o.push({date:e.date,d:e.km-b,l,v:l/(e.km-b)*100});b=e.km;l=0;gap=false}}return o}
+for(const e of f){if(b===null){if(e.full)b=+e.km;continue}l+=+e.l;gap=gap||e.miss;
+if(e.full){if(!gap&&+e.km>b)o.push({date:e.date,d:e.km-b,l,v:l/(e.km-b)*100});b=+e.km;l=0;gap=false}}return o}
 function ledger(){return[...S.fuel.map(e=>({d:e.date,a:+e.total||0,t:'سوخت'})),
 ...S.ops.map(e=>({d:e.date,a:(+e.labor||0)+(+e.parts||0),t:cats[e.cat]})),
 ...S.exp.map(e=>({d:e.date,a:+e.amount||0,t:ecats[e.cat]}))].filter(x=>x.a>0)}
-function nextKm(s){return s.ik&&s.lk!==''?+s.lk+ +s.ik:null}
-function sub(s){const n=nextKm(s);return n===null?'':`<div class="mu">تعویض بعدی: ${num(n)} کیلومتر · ${n>=S.odo?num(n-S.odo)+' کم مانده':num(S.odo-n)+' کم گذشته'}</div>`}
-function oilSched(){let s=S.sched.find(x=>x.name==='روغن موتور');if(!s){s={id:uid(),name:'روغن موتور',ik:'',idays:'',lk:'',ld:''};S.sched.push(s);save()}return s}
-function oilKm(s){const n=nextKm(s);
-if(n!==null)return`<div class="mu">کیلومتر تعویض روغن بعدی: <b>${num(n)}</b> · ${n>=S.odo?num(n-S.odo)+' کم مانده':num(S.odo-n)+' کم گذشته'}</div>`;
-if(s.lk!==''&&s.lk!==undefined)return`<div class="mu">آخرین تعویض روغن: ${num(s.lk)} کیلومتر · بازه‌ی تعویض تنظیم نشده</div>`;
-return'<div class="mu">کیلومتر و بازه‌ی تعویض روغن تنظیم نشده</div>'}
-function oilRow(){const s=oilSched(),st=sstat(s);return`<div class="row" data-a="sched" data-i="${s.id}"><span>${esc(s.name)}${oilKm(s)}</span><span class="tag ${st[1]}">${st[0]}</span></div>`}
-function sstat(s){const kl=s.ik&&s.lk!==''?+s.lk+ +s.ik-S.odo:null;let dl=null;
-if(false){dl=Math.round((new Date(s.ld+'T00:00:00Z').getTime()+s.idays*864e5-new Date(today()+'T00:00:00Z').getTime())/864e5)}
-if(kl===null&&dl===null)return['بازه تنظیم نشده','mu',9e9];
-if(kl<0||dl<0)return['عقب‌افتاده','bd',-1];
-if(kl!==null&&kl<=300||dl!==null&&dl<=14)return['نزدیک','wn',0];
-return['⚙','ok',1]}
+function nextKm(s){return +s.ik>0&&s.lk!==''?+s.lk+ +s.ik:null}
+function nextDate(s){if(!(+s.idays>0&&s.ld))return '';const d=new Date(Date.parse(s.ld+'T00:00:00Z')+ +s.idays*864e5);return Number.isNaN(d.getTime())?'':d.toISOString().slice(0,10)}
+function sub(s){const n=nextKm(s),d=nextDate(s),parts=[];if(n!==null)parts.push('کیلومتر بعدی: '+num(n)+' · '+(n>=S.odo?num(n-S.odo)+' کیلومتر مانده':num(S.odo-n)+' کیلومتر گذشته'));if(d)parts.push('تاریخ بعدی: '+dt(d));return parts.map(x=>'<div class="mu">'+x+'</div>').join('')}
+function oilSched(){return S.sched.find(x=>x.name==='روغن موتور')}
+function oilRow(){const s=oilSched(),st=sstat(s);return`<div class="row" data-a="sched" data-i="${s.id}"><span>${esc(s.name)}${sub(s)||'<div class="mu">بازه‌ی تعویض تنظیم نشده</div>'}</span><span class="tag ${st[1]}">${st[0]}</span></div>`}
+function sstat(s){const n=nextKm(s),d=nextDate(s),kl=n===null?null:n-S.odo,dl=d?Math.round((Date.parse(d+'T00:00:00Z')-Date.parse(today()+'T00:00:00Z'))/864e5):null;
+ if(kl===null&&dl===null)return['بازه تنظیم نشده','mu',9e9];
+ if((kl!==null&&kl<=0)||(dl!==null&&dl<=0))return['موعد رسیده / گذشته','bd',-1];
+ if((kl!==null&&kl<=300)||(dl!==null&&dl<=14))return['نزدیک','wn',0];
+ return['مناسب','ok',1]}
 function onboarding(){return`<h1>وسیله‌ی جدید</h1>
 <form id="onb" novalidate><label for="ob_type">نوع وسیله</label><select id="ob_type"><option value="motorcycle">موتورسیکلت</option><option value="car">خودرو</option></select>
 <label for="ob_brand">برند</label><input id="ob_brand" autocomplete="off">
@@ -134,10 +203,10 @@ function onboarding(){return`<h1>وسیله‌ی جدید</h1>
 <label for="ob_odo">کیلومتر فعلی</label><input id="ob_odo" type="number" step="any" min="0" inputmode="decimal">
 <div class="err" id="ob_err"></div>
 <div class="quick" style="justify-content:flex-start"><button class="btn" type="submit">ذخیره</button><button class="btn alt" type="button" id="ob_cancel">انصراف</button></div></form>`}
-function finishOnboard(){onboard=false;try{localStorage.setItem(ONB,'1')}catch(e){}save();render();scrollTo(0,0)}
+function finishOnboard(){if(!save()){render();return}onboard=false;try{localStorage.setItem(ONB,'1')}catch(e){}render();scrollTo(0,0)}
 document.addEventListener('submit',e=>{if(e.target.id!=='onb')return;e.preventDefault();
 const v=k=>($('#ob_'+k).value||'').trim();
-for(const k of['cc','tank','odo'])if(v(k)!==''&&!(+v(k)>=0))return $('#ob_err').textContent='عدد واردشده معتبر نیست.';
+for(const k of['cc','tank','odo'])if(!safeNum(v(k)))return $('#ob_err').textContent='عدد واردشده معتبر نیست.';
 if(!v('brand')||!v('model'))return $('#ob_err').textContent='برند و مدل را وارد کنید.';
 S.bike={type:v('type')||'motorcycle',brand:v('brand'),model:v('model'),cc:v('cc'),tank:v('tank'),logo:''};S.odo=+(v('odo')||0);finishOnboard()});
 document.addEventListener('click',e=>{if(e.target.id==='ob_cancel')finishOnboard()});
@@ -145,10 +214,14 @@ function render(){
 if(onboard){$('#nav').innerHTML='';$('#app').innerHTML=onboarding();return}
 const nv=[['home','خانه','🏠'],['ops','عملیات','🔧'],['fuel','سوخت','⛽'],['exp','هزینه‌ها','💰'],['more','بیشتر','☰']];
 $('#nav').innerHTML=nv.map(([k,t,i])=>`<button class="${tab===k?'on':''}" data-t="${k}" aria-label="${t}" title="${t}"><span class="ni">${i}</span></button>`).join('');
-$('#app').innerHTML=({home,ops,fuel,exp,more})[tab]()}
+$('#app').innerHTML=(recovery?'<div class="card err">داده‌های قبلی قابل خواندن نیستند. فایل اصلی دست‌نخورده است؛ از بخش بیشتر، پشتیبان را بازیابی کنید.</div>':'')+({home,ops,fuel,exp,more})[tab]()}
 const money=n=>num(n)+' '+esc(S.cur);
 function lastOp(){let b=null;for(const e of S.ops)if(!b||e.date>=b.date)b=e;return b}
-function home(){const c=cons(),avg=c.length?c.reduce((a,x)=>a+x.l,0)/c.reduce((a,x)=>a+x.d,0)*100:null,
+function averageFuel(c){
+ const distance=c.reduce((a,x)=>a+x.d,0);
+ return distance?c.reduce((a,x)=>a+x.l,0)/distance*100:null;
+}
+function home(){const c=cons(),avg=averageFuel(c),
 L=ledger(),tot=L.reduce((a,x)=>a+x.a,0),mk=mkey(today()),mon=L.filter(x=>mkey(x.d)===mk).reduce((a,x)=>a+x.a,0),
 last=lastOp(),
 due=S.sched.map(s=>({s,st:sstat(s)})).filter(x=>x.st[2]<=0).sort((a,b)=>a.st[2]-b.st[2]),
@@ -165,14 +238,21 @@ return`<div class="hd"><div class="lg">${S.bike.logo?`<img src="${esc(S.bike.log
 <h2>فعالیت‌های اخیر</h2><div class="card">${recent.length?recent.map(r=>`<div class="row"><span>${esc(r.t)}</span><span class="mu">${dt(r.d)}</span></div>`).join(''):'—'}</div>`}
 function ops(){const l=[...S.ops].sort((a,b)=>b.date.localeCompare(a.date));
 return`<h1>عملیات</h1><div class="quick"><button class="btn" data-a="op"><span class="ic">🧰</span>عملیات</button><button class="btn" data-a="oil"><span class="ic">🛢️</span>تعویض روغن</button></div>
-${l.map(e=>`<div class="card row" data-a="op" data-i="${e.id}"><div>${esc(e.title)}<div class="mu">${cats[e.cat]} · ${dt(e.date)}${e.km?' · '+num(e.km)+' کم':''}</div></div><b>${(+e.labor||0)+(+e.parts||0)?num((+e.labor||0)+(+e.parts||0)):''}</b></div>`).join('')||'<div class="card">خالی است.</div>'}
-<h2>سرویس‌های دوره‌ای</h2><div class="mu">با انتخاب «سرویس دوره‌ای» در فرم عملیات، کیلومتر و تاریخ آخرین سرویس خودکار به‌روز می‌شود؛ بازه را هم همان‌جا می‌توانید تعیین کنید.</div><div class="card">${S.sched.map(s=>{const st=sstat(s);return`<div class="row" data-a="sched" data-i="${s.id}"><span>${esc(s.name)}<div class="mu">آخرین: ${dt(s.ld)}${s.lk!==''?' · '+num(s.lk)+' کم':''}</div>${sub(s)}</span><span class="tag ${st[1]}">${st[0]}</span></div>`}).join('')}</div>`}
-function fuel(){const c=cons(),l=[...S.fuel].sort((a,b)=>b.km-a.km),max=Math.max(1,...c.map(x=>x.v));
+${l.map(e=>`<div class="card row" data-a="${oilType(e)?'oil':'op'}" data-i="${e.id}"><div>${esc(e.title)}<div class="mu">${cats[e.cat]} · ${dt(e.date)}${e.km?' · '+num(e.km)+' کم':''}</div></div><b>${(+e.labor||0)+(+e.parts||0)?num((+e.labor||0)+(+e.parts||0)):''}</b></div>`).join('')||'<div class="card">خالی است.</div>'}
+<h2>سرویس‌های دوره‌ای</h2><div class="mu">با انتخاب «سرویس دوره‌ای» در فرم عملیات، کیلومتر و تاریخ آخرین سرویس خودکار به‌روز می‌شود؛ بازه کیلومتری و زمانی را هم همان‌جا می‌توانید تعیین کنید.</div><div class="card">${S.sched.map(s=>{const st=sstat(s);return`<div class="row" data-a="sched" data-i="${s.id}"><span>${esc(s.name)}<div class="mu">آخرین: ${dt(s.ld)}${s.lk!==''?' · '+num(s.lk)+' کم':''}</div>${sub(s)}</span><span class="tag ${st[1]}">${st[0]}</span></div>`}).join('')}</div>`}
+function fuel(){const c=cons(),l=[...S.fuel].sort((a,b)=>b.km-a.km),max=c.reduce((m,x)=>Math.max(m,x.v),0);
 const lit=S.fuel.reduce((a,x)=>a+ +x.l,0),cost=S.fuel.reduce((a,x)=>a+(+x.total||0),0);
 return`<h1>سوخت</h1><div class="quick"><button class="btn" data-a="fuel"><span class="ic">⛽</span>سوخت‌گیری</button></div>
-<div class="card"><div class="mu">مصرف هر بازه (لیتر در ۱۰۰ کیلومتر)</div>${c.length?`<div class="bars">${c.map(x=>`<i style="height:${x.v/max*100}%" title="${x.v.toFixed(2)}"></i>`).join('')}</div><div class="mu">${c.map(x=>num(x.v)).join(' · ')}</div>`:'<div>برای محاسبه‌ی دقیق، دست‌کم دو باک پُر پشت‌سرهم و بدون سوخت‌گیری جاافتاده لازم است.</div>'}
-<div class="mu">مجموع ${num(lit)} لیتر · ${money(cost)}${lit?' · میانگین قیمت '+num(cost/lit):''}</div></div>
-${l.map(e=>`<div class="card row" data-a="fuel" data-i="${e.id}"><div>${num(e.l)} لیتر <span class="tag">${e.full?'پُر':'ناقص'}</span><div class="mu">${dt(e.date)} · ${num(e.km)} کم${e.station?' · '+esc(e.station):''}</div></div><b>${e.total?num(e.total):''}</b></div>`).join('')}`}
+<div class="card"><strong>مصرف سوخت</strong>
+<div class="mu">لیتر در ۱۰۰ کیلومتر</div>
+${c.length?`<div class="big">میانگین ${num(averageFuel(c))}</div>
+${c.slice().reverse().map(x=>`<div class="fuelRange">
+<header><span>${esc(dt(x.date))}</span><strong>${num(x.v)}</strong></header>
+<div class="fuelTrack" aria-hidden="true"><i style="width:${x.v/max*100}%"></i></div>
+<div class="mu">${num(x.l)} لیتر در ${num(x.d)} کیلومتر</div></div>`).join('')}`:
+'<p>برای محاسبه، دو بار باک را پُر کنید و همهٔ سوخت‌گیری‌های بین آن‌ها را هم ثبت کنید.</p>'}
+<div class="mu">مجموع ${num(lit)} لیتر · ${money(cost)}</div></div>
+${l.map(e=>`<div class="card row" data-a="fuel" data-i="${e.id}"><div>${num(e.l)} لیتر <span class="tag">${e.full?'پُر':'ناقص'}</span><div class="mu">${dt(e.date)} · ${num(e.km)} کیلومتر${e.station?' · '+esc(e.station):''}</div></div><b>${e.total?num(e.total):''}</b></div>`).join('')}`}
 function exp(){const L=ledger(),by={};L.forEach(x=>{const k=mkey(x.d);by[k]=(by[k]||0)+x.a});
 const ks=Object.keys(by).sort().reverse(),l=[...S.exp].sort((a,b)=>b.date.localeCompare(a.date));
 return`<h1>هزینه‌ها</h1><div class="quick"><button class="btn" data-a="exp"><span class="ic">$</span>هزینه</button></div>
@@ -180,7 +260,7 @@ return`<h1>هزینه‌ها</h1><div class="quick"><button class="btn" data-a="
 <h2>هزینه‌های مستقل</h2>${l.map(e=>`<div class="card row" data-a="exp" data-i="${e.id}"><div>${esc(e.title)}<div class="mu">${ecats[e.cat]} · ${dt(e.date)}</div></div><b>${num(e.amount)}</b></div>`).join('')||'<div class="card">خالی است.</div>'}`}
 function more(){return`<h1>بیشتر</h1><h2>وسایل نقلیه</h2><div class="mu">برای هر وسیله یک پرونده‌ی جداگانه (عملیات، سوخت، هزینه و سرویس‌ها) نگهداری می‌شود.</div><div class="card">${Object.entries(R.vehicles).map(([id,v])=>`<div class="row" data-a="vsel" data-i="${id}"><span>${esc(v.bike.brand)} ${esc(v.bike.model)}<div class="mu">${num(v.odo)} کیلومتر</div></span><span class="tag ${id===R.active?'ok':''}">${id===R.active?'فعال':'انتخاب'}</span></div>`).join('')}<div class="quick"><button class="btn" data-a="vnew">وسیله‌ی جدید</button>${Object.keys(R.vehicles).length>1?'<button class="btn del" id="vdel">حذف وسیله‌ی فعال</button>':''}</div></div>
 <h2>تنظیمات</h2><div class="card"><label>تقویم</label><select id="cal"><option value="jalali">شمسی</option><option value="gregorian">میلادی</option></select>
-<label>واحد پول</label><input id="cur" value="${esc(S.cur)}"><label>وسیله نقلیه</label><div class="mu">${esc(S.bike.brand)} ${esc(S.bike.model)}</div>
+<label>واحد پول</label><select id="cur">${[...new Set([S.cur,'تومان','ریال'])].map(c=>`<option value="${esc(c)}" ${c===S.cur?'selected':''}>${esc(c)}</option>`).join('')}</select><div class="mu">تبدیل واحد پول، تمام مبالغ ذخیره‌شده را نیز تبدیل می‌کند.</div><label>وسیله نقلیه</label><div class="mu">${esc(S.bike.brand)} ${esc(S.bike.model)}</div>
 <div class="quick"><button class="btn alt" data-a="bike">ویرایش مشخصات</button><button class="btn del" id="reset">پاک‌کردن داده‌های این وسیله</button></div></div>
 <h2>پشتیبان‌گیری</h2><div class="card"><div class="mu">همه‌ی داده‌های هر وسایل (عملیات، سوخت، هزینه، سرویس‌ها و کیلومتر) در یک فایل ذخیره می‌شود.</div><div class="quick"><button class="btn" id="bkp">تهیه‌ی پشتیبان</button><button class="btn alt" id="rst">بازیابی از فایل</button></div><input type="file" id="rst_f" accept="application/json,.json" hidden><div class="err" id="bkp_msg"></div></div>
 <h2>خدمات و پشتیبانی · Support</h2><div class="card"><div>برای خدمات، پشتیبانی، پیشنهاد یا انتقاد با ما در تماس باشید.</div><div class="mu">For service, support, feedback or suggestions, contact us.</div>
@@ -189,23 +269,23 @@ function more(){return`<h1>بیشتر</h1><h2>وسایل نقلیه</h2><div cla
 <div class="mu">داده‌ها فقط در همین مرورگر ذخیره می‌شوند و بدون اینترنت کار می‌کنند.</div>`}
 // ---- forms ----
 const F={
-op:{t:'عملیات',k:'ops',f:[['date','تاریخ','date',today()],['cat','دسته','sel',cats],['title','عنوان','text'],['km','کیلومتر','number'],['svc','سرویس دوره‌ای','svc'],['sik','بازه‌ی تعویض (کیلومتر)','number'],['labor','هزینه‌ی دستمزد','number'],['parts','هزینه‌ی قطعات','number'],['place','مکان / تعمیرکار','text'],['notes','یادداشت','area']],req:['date','title']},
+op:{t:'عملیات',k:'ops',f:[['date','تاریخ','date',today()],['cat','دسته','sel',cats],['title','عنوان','text'],['km','کیلومتر','number'],['svc','سرویس دوره‌ای','svc'],['sik','بازه‌ی تعویض (کیلومتر)','number'],['sdays','بازه‌ی تعویض (روز)','number'],['labor','هزینه‌ی دستمزد','number'],['parts','هزینه‌ی قطعات','number'],['place','مکان / تعمیرکار','text'],['notes','یادداشت','area']],req:['date','title']},
 fuel:{t:'سوخت‌گیری',k:'fuel',f:[['date','تاریخ','date',today()],['km','کیلومتر','number'],['l','لیتر','number'],['ppl','قیمت هر لیتر','number'],['total','مبلغ کل (خالی = خودکار)','number'],['station','پمپ بنزین','text'],['full','باک پُر شد','chk',true],['miss','سوخت‌گیری قبلی جاافتاده','chk'],['notes','یادداشت','area']],req:['date','km','l']},
 exp:{t:'هزینه',k:'exp',f:[['date','تاریخ','date',today()],['cat','دسته','sel',ecats],['title','عنوان','text'],['amount','مبلغ','number'],['notes','یادداشت','area']],req:['date','title','amount']},
-sched:{t:'سرویس دوره‌ای',k:'sched',f:[['ik','بازه (کیلومتر)','number'],['lk','کیلومتر آخرین سرویس','number'],['ld','تاریخ آخرین سرویس','date']],req:[]},
+sched:{t:'سرویس دوره‌ای',k:'sched',f:[['ik','بازه (کیلومتر)','number'],['idays','بازه (روز)','number'],['lk','کیلومتر آخرین سرویس','number'],['ld','تاریخ آخرین سرویس','date']],req:[]},
 bike:{t:'مشخصات',k:null,f:[['logo','لوگو','logo'],['type','نوع وسیله','sel',vtypes],['brand','برند','text'],['model','مدل','text'],['cc','حجم موتور (سی‌سی)','number'],['tank','حجم باک (لیتر)','number']],req:['brand','model']},
 odo:{t:'کیلومتر',k:null,f:[['odo','کیلومتر فعلی','number']],req:['odo']},
 vnew:{t:'وسیله‌ی جدید',k:null,f:[['type','نوع وسیله','sel',vtypes],['brand','برند','text'],['model','مدل','text'],['cc','حجم موتور (سی‌سی)','number'],['tank','حجم باک (لیتر)','number'],['odo','کیلومتر فعلی','number']],req:['brand','model']},
-oil:{t:'تعویض روغن',k:'ops',f:[['date','تاریخ','date',today()],['km','کیلومتر','number'],['qty','مقدار روغن (لیتر)','number','1.4'],['ik','فاصله تا تعویض بعدی (کیلومتر)','number'],['next','تعویض روغن بعدی','ro'],['filter','فیلتر روغن هم تعویض شد','chk',true],['labor','هزینه‌ی دستمزد','number'],['parts','هزینه‌ی روغن و فیلتر','number'],['place','مکان / تعمیرکار','text'],['notes','یادداشت','area']],req:['date','km']}};
+oil:{t:'تعویض روغن',k:'ops',f:[['date','تاریخ','date',today()],['km','کیلومتر','number'],['qty','مقدار روغن (لیتر)','number','1.4'],['ik','فاصله تا تعویض بعدی (کیلومتر)','number'],['idays','فاصله تا تعویض بعدی (روز)','number'],['next','تعویض روغن بعدی','ro'],['filter','فیلتر روغن هم تعویض شد','chk',true],['labor','هزینه‌ی دستمزد','number'],['parts','هزینه‌ی روغن و فیلتر','number'],['place','مکان / تعمیرکار','text'],['notes','یادداشت','area']],req:['date','km']}};
 let cur=null;
 function open(kind,id){const d=F[kind];let it=id?S[d.k].find(x=>x.id===id):(kind==='bike'?S.bike:kind==='odo'?{odo:S.odo}:{});cur={kind,id,del:false,logo:it.logo||'',type:it.type||'motorcycle'};
-$('#f').innerHTML=`<h2>${id||(!d.k&&kind!=='vnew')?'ویرایش ':''}${d.t}</h2>`+d.f.map(([k,l,t,o])=>{const v=it[k]??(id?'':(k==='km'?S.odo:(kind==='oil'&&k==='ik'?((S.sched.find(s=>s.name==='روغن موتور')||{}).ik||''):(t==='sel'?'':o))));
+$('#f').innerHTML=`<h2>${id||(!d.k&&kind!=='vnew')?'ویرایش ':''}${d.t}</h2>`+d.f.map(([k,l,t,o])=>{const v=it[k]??(kind==='oil'&&['ik','idays'].includes(k)?(oilSched()[k]||''):id?'':(k==='km'?S.odo:(kind==='oil'&&k==='ik'?((S.sched.find(s=>s.name==='روغن موتور')||{}).ik||''):(t==='sel'?'':o))));
 if(t==='ro')return`<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;margin:.75rem 0 0;background:var(--inp)"><span>${l}</span><b id="onext_v">—</b></div>`;
 if(t==='chk')return`<div class="chk"><input type="checkbox" id="x_${k}" ${(id?it[k]:(it[k]??o))?'checked':''}><label for="x_${k}">${l}</label></div>`;
 if(t==='svc')return`<label>${l}</label><select id="x_${k}"><option value="">—</option>${S.sched.map(s=>`<option value="${esc(s.name)}" ${v===s.name?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`;
 if(t==='sel')return`<label>${l}</label><select id="x_${k}">${Object.entries(o).map(([a,b])=>`<option value="${a}" ${v===a?'selected':''}>${b}</option>`).join('')}</select>`;
 if(t==='logo')return`<label>${l}</label><div class="grid"><div class="card" style="margin:0;padding:.6rem"><div class="hd"><div class="lg" id="lgp">${v?`<img src="${esc(v)}" alt="">`:'<span id="lgp_em">'+vico(it)+'</span>'}</div><div class="mu">لوگو</div></div><input id="x_logo" type="file" accept="image/*" hidden><button type="button" class="btn alt" id="x_lgp" style="margin-top:.4rem;width:100%;padding:.4rem .5rem;font-size:.85rem">انتخاب لوگو</button><div class="quick" style="margin:.4rem 0 0"><button type="button" class="btn del" id="lgx" style="width:100%;padding:.4rem .5rem;font-size:.85rem">حذف</button></div></div><div class="card" style="margin:0;padding:.6rem"><div class="hd"><div class="lg" id="bgp_img">${R.bg?`<img src="${esc(R.bg)}" alt="">`:'<span style="font-size:1.4rem">🖼️</span>'}</div><div class="mu">پس‌زمینه</div></div><button type="button" class="btn alt" id="x_bgp" style="margin-top:.4rem;width:100%;padding:.4rem .5rem;font-size:.85rem">انتخاب عکس</button><div class="quick" style="margin:.4rem 0 0"><button type="button" class="btn del" id="x_bgx" style="width:100%;padding:.4rem .5rem;font-size:.85rem">حذف</button></div></div></div><input type="file" id="x_bg_f" accept="image/*" hidden><div class="err" id="bgm"></div>`;
-if(t==='date')return`<label>${l}</label>${dpick(k,v)}`;
+if(t==='date')return`<label>${l}</label>${dpick(k,v,kind==='sched')}`;
 if(t==='area')return`<label>${l}</label><textarea id="x_${k}" rows="2">${esc(v)}</textarea>`;
 return`<label>${l}${t==='date'?' (میلادی: '+(v||'')+')':''}</label><input id="x_${k}" type="${t}" ${t==='number'?'step="any" min="0" inputmode="decimal"':''} value="${esc(v)}">`}).join('')+
 `<div class="err" id="err"></div><div class="quick"><button class="btn" type="submit">ذخیره</button><button class="btn alt" type="button" id="cn">انصراف</button>${id&&kind!=='sched'?'<button class="btn del" type="button" id="dl">حذف</button>':''}</div>`;
@@ -219,24 +299,50 @@ function close(){$('#sheet').classList.remove('open');cur=null}
 $('#f').addEventListener('submit',e=>{e.preventDefault();const d=F[cur.kind],v={};
 for(const[k,,t]of d.f){if(t==='ro')continue;if(t==='logo'){v[k]=cur.logo;continue}if(t==='date'){v[k]=dget(k);if(v[k]===null)return $('#err').textContent='تاریخ معتبر نیست.';continue}const el=$('#x_'+k);v[k]=t==='chk'?el.checked:el.value.trim()}
 for(const r of d.req)if(v[r]===''||v[r]===undefined)return $('#err').textContent='پر کردن همه‌ی فیلدهای ضروری لازم است.';
-for(const[k,,t]of d.f)if(t==='number'&&v[k]!==''&&!(+v[k]>=0))return $('#err').textContent='عدد واردشده معتبر نیست.';
+for(const[k,,t]of d.f)if(t==='number'&&!safeNum(v[k]))return $('#err').textContent='عدد واردشده معتبر نیست.';
 if(cur.kind==='fuel'){if(!(+v.l>0))return $('#err').textContent='مقدار لیتر باید بیشتر از صفر باشد.';if(v.total===''&&v.ppl!=='')v.total=String(Math.round(v.l*v.ppl*100)/100)}
-if(cur.kind==='bike')Object.assign(S.bike,v);else if(cur.kind==='odo'){S.odo=+v.odo;S.ops.push({id:uid(),date:today(),cat:'other',title:'به‌روزرسانی کیلومتر',km:String(+v.odo),labor:'',parts:''})}
+if(['idays','sdays'].some(k=>v[k]!==undefined&&v[k]!==''&&(!Number.isInteger(+v[k])||+v[k]>36500)))return $('#err').textContent='بازه روز باید عدد صحیح تا ۳۶۵۰۰ باشد.';
+if(cur.kind==='odo'&&+v.odo<maxRecorded())return $('#err').textContent='کیلومتر فعلی نمی‌تواند کمتر از بیشترین کیلومتر ثبت‌شده ('+num(maxRecorded())+') باشد. ابتدا سابقه نادرست را اصلاح کنید.';
+if(cur.kind==='bike')Object.assign(S.bike,v);
+else if(cur.kind==='odo'){S.odo=+v.odo;S.ops.push({id:uid(),date:today(),cat:'other',title:'به‌روزرسانی کیلومتر',km:String(+v.odo),labor:'',parts:''})}
 else if(cur.kind==='vnew'){const nv=blank({type:v.type||'motorcycle',brand:v.brand,model:v.model,cc:v.cc,tank:v.tank,logo:''},S.cal,S.cur);nv.odo=+v.odo||0;const id=uid();R.vehicles[id]=nv;R.active=id;S=nv}
-else if(cur.kind==='oil'){const q=v.qty?'مقدار روغن: '+v.qty+' لیتر':'';S.ops.push({id:uid(),date:v.date,cat:'maintenance',title:v.filter?'تعویض روغن و فیلتر روغن':'تعویض روغن',km:v.km,labor:v.labor,parts:v.parts,place:v.place,notes:[q,v.notes].filter(Boolean).join(' — ')});S.sched.forEach(s=>{if(s.name==='روغن موتور'||(v.filter&&s.name==='فیلتر روغن')){s.ld=v.date;s.lk=v.km;if(v.ik!==''&&s.name==='روغن موتور')s.ik=v.ik}});if(+v.km>S.odo)S.odo=+v.km}
-else{if(cur.kind==='op'){if(v.svc){const s=S.sched.find(x=>x.name===v.svc);if(s){s.ld=v.date;s.lk=v.km!==''?v.km:String(S.odo);if(v.sik!=='')s.ik=v.sik}}delete v.svc;delete v.sik}
-const a=S[d.k];if(cur.id)Object.assign(a.find(x=>x.id===cur.id),v);else a.push({id:uid(),...v});if(v.km!==''&&v.km!==undefined&&+v.km>S.odo)S.odo=+v.km}
-save();close();render()});
+else if(cur.kind==='oil'){
+ const e={id:cur.id||uid(),date:v.date,cat:'maintenance',title:v.filter?'تعویض روغن و فیلتر روغن':'تعویض روغن',km:v.km,labor:v.labor,parts:v.parts,place:v.place,notes:v.notes,oil:true,qty:v.qty,ik:v.ik,idays:v.idays,filter:v.filter,services:v.filter?['روغن موتور','فیلتر روغن']:['روغن موتور']};
+ if(cur.id)Object.assign(S.ops.find(x=>x.id===cur.id),e);else S.ops.push(e);
+ const oil=oilSched();oil.ik=v.ik;oil.idays=v.idays;recalcServices();
+ if(+v.km>S.odo)S.odo=+v.km;
+}
+else if(cur.kind==='sched'){const sc=S.sched.find(x=>x.id===cur.id);if(String(v.lk)!==String(sc.lk)||v.ld!==sc.ld){sc.manualLk=v.lk;sc.manualLd=v.ld}sc.ik=v.ik;sc.idays=v.idays;recalcServices();if(+v.lk>S.odo)S.odo=+v.lk}
+else{
+ if(cur.kind==='op'){
+  if(v.svc){if(v.km==='')v.km=String(S.odo);const sc=S.sched.find(x=>x.name===v.svc);if(sc){if(v.sik!=='')sc.ik=v.sik;if(v.sdays!=='')sc.idays=v.sdays}}
+  v.services=v.svc?[v.svc]:[];
+ }
+ const a=S[d.k];if(cur.id)Object.assign(a.find(x=>x.id===cur.id),v);else a.push({id:uid(),...v});
+ if(cur.kind==='op')recalcServices();if(v.km!==''&&v.km!==undefined&&+v.km>S.odo)S.odo=+v.km;
+}
+if(save()){close();render()}else{close();render()}}); 
 function bkpMsg(s){const m=$('#bkp_msg');if(m)m.textContent=s}
 function bkpName(){return'Vehicle_manager-'+today()+'.json'}
-function doBackup(){const json=JSON.stringify(R,null,1);
-if(window.AndroidBackup&&window.AndroidBackup.save){window.AndroidBackup.save(bkpName(),json);bkpMsg('فایل پشتیبان ذخیره شد.');return}
-const url=URL.createObjectURL(new Blob([json],{type:'application/json'})),a=document.createElement('a');
-a.href=url;a.download=bkpName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);bkpMsg('فایل پشتیبان ساخته شد.');}
-function doRestore(text){let d=null;try{d=JSON.parse(text)}catch(e){}
-if(!d||!d.vehicles||!d.active||!d.vehicles[d.active])return bkpMsg('فایل پشتیبان معتبر نیست.');
-if(!confirm('داده‌های فعلی جایگزین می‌شوند. ادامه می‌دهید؟'))return;
-R=d;S=R.vehicles[R.active];Object.values(R.vehicles).forEach(v=>{if(v.cur==='ریال')v.cur='تومان'});save();render();scrollTo(0,0)}
+function backupResult(status){backupBusy=false;bkpMsg(status==='ok'?'فایل پشتیبان ذخیره شد.':status==='cancel'?'پشتیبان‌گیری لغو شد.':'ذخیره فایل انجام نشد. دوباره تلاش کنید.')}
+function doBackup(){if(backupBusy){bkpMsg('پنجره ذخیره فایل هنوز باز است.');return}
+ const json=recovery&&storedRaw?storedRaw:JSON.stringify(R,null,1);
+ if(window.AndroidBackup&&window.AndroidBackup.save){
+  backupBusy=true;bkpMsg('در پنجره سیستم محل ذخیره را انتخاب کنید. پس از پایان، وجود فایل را بررسی کنید.');
+  try{window.AndroidBackup.save(bkpName(),json)}catch(e){backupResult('error')}
+  // Older native shells do not send a result. They must never claim success.
+  if(typeof window.AndroidBackup.supportsResult!=='function'){backupBusy=false}
+  return
+ }
+ const url=URL.createObjectURL(new Blob([json],{type:'application/json'})),a=document.createElement('a');
+ a.href=url;a.download=bkpName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);bkpMsg('درخواست دانلود ارسال شد؛ فایل را در دانلودها بررسی کنید.');
+}
+function doRestore(text){
+ let d;try{d=validatedBackup(JSON.parse(text))}catch(e){bkpMsg('فایل پشتیبان نامعتبر است؛ اطلاعات فعلی تغییر نکرد.');return false}
+ if(!confirm('داده‌های فعلی جایگزین می‌شوند. ادامه می‌دهید؟'))return false;
+ try{const json=JSON.stringify(d);localStorage.setItem(KEY2,json);lastSaved=json}catch(e){bkpMsg('بازیابی ذخیره نشد؛ اطلاعات فعلی دست‌نخورده است.');return false}
+ recovery=false;storedRaw=null;R=d;S=R.vehicles[R.active];onboard=false;render();bkpMsg('اطلاعات با موفقیت بازیابی شد.');scrollTo(0,0);return true
+}
 function applyBg(){const b=document.body.style;b.backgroundImage=R.bg?`url("${R.bg}")`:'none';b.backgroundSize='cover';b.backgroundPosition='center';b.backgroundRepeat='no-repeat';b.backgroundAttachment='fixed'}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-t],[data-a],#cn,#dl,#reset,#lgx,#vdel,#bkp,#rst,#bgp,#bgx,#x_lgp,#x_bgp,#x_bgx');if(!t)return;
 if(t.id==='bkp')return doBackup();
@@ -244,39 +350,39 @@ if(t.id==='rst')return $('#rst_f').click();
 if(t.id==='bgp')return $('#bg_f').click();
 if(t.id==='x_lgp')return $('#x_logo').click();
 if(t.id==='x_bgp')return $('#x_bg_f').click();
-if(t.id==='x_bgx'){R.bg='';save();applyBg();const p=$('#bgp_img');if(p)p.innerHTML='<span style="font-size:1.4rem">🖼️</span>';const m=$('#bgm');if(m)m.textContent='عکس پس‌زمینه حذف شد.';return}
-if(t.id==='bgx'){R.bg='';save();applyBg();const m=$('#bg_msg');if(m)m.textContent='عکس پس‌زمینه حذف شد.';return}
+if(t.id==='x_bgx'){R.bg='';if(!save()){render();return}applyBg();const p=$('#bgp_img');if(p)p.innerHTML='<span style="font-size:1.4rem">🖼️</span>';const m=$('#bgm');if(m)m.textContent='عکس پس‌زمینه حذف شد.';return}
+if(t.id==='bgx'){R.bg='';if(!save()){render();return}applyBg();const m=$('#bg_msg');if(m)m.textContent='عکس پس‌زمینه حذف شد.';return}
 if(t.dataset.t){tab=t.dataset.t;render();scrollTo(0,0)}
 else if(t.dataset.a==='vsel'){R.active=t.dataset.i;S=R.vehicles[R.active];save();render();scrollTo(0,0)}
 else if(t.dataset.a)open(t.dataset.a,t.dataset.i);
 else if(t.id==='vdel'){if(t.dataset.c!=='1'){t.dataset.c='1';t.textContent='برای تأیید دوباره بزنید';return}delete R.vehicles[R.active];R.active=Object.keys(R.vehicles)[0];S=R.vehicles[R.active];save();render()}
 else if(t.id==='lgx'){cur.logo='';$('#lgp').textContent=vico({type:cur.type})}
 else if(t.id==='cn')close();
-else if(t.id==='dl'){if(!cur.del){cur.del=true;t.textContent='برای تأیید دوباره بزنید';return}S[F[cur.kind].k]=S[F[cur.kind].k].filter(x=>x.id!==cur.id);save();close();render()}
+else if(t.id==='dl'){if(!cur.del){cur.del=true;t.textContent='برای تأیید دوباره بزنید';return}S[F[cur.kind].k]=S[F[cur.kind].k].filter(x=>x.id!==cur.id);recalcServices();save();close();render()}
 else if(t.id==='reset'){if(t.dataset.c!=='1'){t.dataset.c='1';t.textContent='برای تأیید دوباره بزنید';return}S=blank(S.bike,S.cal,S.cur);R.vehicles[R.active]=S;save();render()}});
-document.addEventListener('change',e=>{if(e.target.id==='rst_f'){const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>doRestore(String(rd.result));rd.onerror=()=>bkpMsg('خواندن فایل ممکن نشد.');rd.readAsText(f);e.target.value='';return}
+document.addEventListener('change',e=>{if(e.target.id==='rst_f'){const f=e.target.files&&e.target.files[0];if(!f)return;if(f.size>20*1024*1024){bkpMsg('فایل بیش از حد بزرگ است.');e.target.value='';return}const rd=new FileReader();rd.onload=()=>doRestore(String(rd.result));rd.onerror=()=>bkpMsg('خواندن فایل ممکن نشد.');rd.readAsText(f);e.target.value='';return}
 if(e.target.id==='x_bg_f'){const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();
 rd.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),sc=Math.min(1,1600/Math.max(im.width,im.height));
 c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-try{R.bg=c.toDataURL('image/jpeg',.75);save()}catch(x){const m=$('#bgm');if(m)m.textContent='حافظه برای این عکس کافی نیست؛ عکس کوچک‌تری انتخاب کنید.';return}
+try{R.bg=c.toDataURL('image/jpeg',.75);if(!save())throw Error('storage')}catch(x){const m=$('#bgm');if(m)m.textContent='حافظه برای این عکس کافی نیست؛ عکس کوچک‌تری انتخاب کنید.';return}
 applyBg();const p=$('#bgp_img');if(p)p.innerHTML=`<img src="${R.bg}" alt="">`;const m=$('#bgm');if(m)m.textContent='عکس پس‌زمینه تنظیم شد.'};
 im.onerror=()=>{const m=$('#bgm');if(m)m.textContent='این فایل تصویر معتبر نیست.'};im.src=rd.result};
 rd.onerror=()=>{const m=$('#bgm');if(m)m.textContent='خواندن فایل ممکن نشد.'};rd.readAsDataURL(f);e.target.value='';return}
-if(e.target.id==='vsw'){R.active=e.target.value;S=R.vehicles[R.active];save();render()}if(e.target.id==='cal'){setAll('cal',e.target.value);save();render()}if(e.target.id==='cur'){setAll('cur',e.target.value);save()}if(e.target.id==='x_type'){cur.type=e.target.value;const p=$('#lgp');if(p&&!cur.logo)p.textContent=vico({type:cur.type})}
-if(e.target.id==='x_svc'){const s=S.sched.find(x=>x.name===e.target.value),f=$('#x_sik');if(s&&f&&f.value==='')f.value=s.ik||''}
+if(e.target.id==='vsw'){R.active=e.target.value;S=R.vehicles[R.active];save();render()}if(e.target.id==='cal'){setAll('cal',e.target.value);save();render()}if(e.target.id==='cur'){setCurrency(e.target.value)}if(e.target.id==='x_type'){cur.type=e.target.value;const p=$('#lgp');if(p&&!cur.logo)p.textContent=vico({type:cur.type})}
+if(e.target.id==='x_svc'){const s=S.sched.find(x=>x.name===e.target.value),f=$('#x_sik');if(s&&f&&f.value==='')f.value=s.ik||'';const days=$('#x_sdays');if(s&&days&&days.value==='')days.value=s.idays||''}
 if(e.target.id==='bg_f'){const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();
 rd.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),sc=Math.min(1,1600/Math.max(im.width,im.height));
 c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-try{R.bg=c.toDataURL('image/jpeg',.75);save()}catch(x){$('#bg_msg').textContent='حافظه برای این عکس کافی نیست؛ عکس کوچک‌تری انتخاب کنید.';return}
+try{R.bg=c.toDataURL('image/jpeg',.75);if(!save())throw Error('storage')}catch(x){$('#bg_msg').textContent='حافظه برای این عکس کافی نیست؛ عکس کوچک‌تری انتخاب کنید.';return}
 applyBg();$('#bg_msg').textContent='عکس پس‌زمینه تنظیم شد.'};
 im.onerror=()=>{$('#bg_msg').textContent='این فایل تصویر معتبر نیست.'};im.src=rd.result};
 rd.onerror=()=>{$('#bg_msg').textContent='خواندن فایل ممکن نشد.'};rd.readAsDataURL(f);e.target.value='';return}});
-document.addEventListener('input',e=>{if(e.target.id==='cur'){setAll('cur',e.target.value);save()}if(e.target.id==='x_km'||e.target.id==='x_ik')updNext()});
+document.addEventListener('input',e=>{if(e.target.id==='x_km'||e.target.id==='x_ik')updNext()});
 document.addEventListener('change',e=>{if(e.target.id!=='x_logo'||!cur)return;const f=e.target.files[0];if(!f)return;
 const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),s=Math.min(1,160/Math.max(im.width,im.height));c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cur.logo=c.toDataURL('image/png');$('#lgp').innerHTML=`<img src="${cur.logo}" alt="">`};im.onerror=()=>{$('#err').textContent='این فایل تصویر معتبر نیست.'};im.src=r.result};r.readAsDataURL(f)});
 render();if(tab==='more')$('#cal').value=S.cal;
 const _r=render;render=function(){_r();const c=$('#cal');if(c)c.value=S.cal;applyBg()};render();
 </script>
-<script>if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+<script>if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)&&location.hostname!=='appassets.androidplatform.net')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 </body>
 </html>
