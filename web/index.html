@@ -46,8 +46,10 @@ label{display:block;margin:.5rem 0 .15rem;font-size:.85rem;color:var(--mu)}
 input:not([type=checkbox]),select,textarea{width:100%;background:var(--inp);border:1px solid var(--ln);border-radius:.4rem;padding:.5rem}
 .chk{display:flex;gap:.5rem;align-items:center;margin:.5rem 0}.chk label{margin:0;color:var(--ink)}
 .err{color:var(--bd);font-size:.85rem;min-height:1.2rem}
-.bars{display:flex;align-items:flex-end;gap:4px;height:70px;margin-top:.5rem}
-.bars i{flex:1;background:var(--ac);border-radius:3px 3px 0 0;min-height:3px}
+.fuelRange{margin:.85rem 0}
+.fuelRange header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.3rem}
+.fuelTrack{height:8px;background:var(--ln);border-radius:8px;overflow:hidden;margin:.35rem 0}
+.fuelTrack i{display:block;height:100%;background:var(--ac);border-radius:inherit;min-width:2px}
 </style>
 <meta name="theme-color" content="#0b6b73">
 <link rel="manifest" href="manifest.webmanifest">
@@ -177,8 +179,8 @@ const cats={maintenance:'سرویس',repair:'تعمیر',part:'تعویض قطع
 const ecats={insurance:'بیمه',registration:'پلاک',equipment:'تجهیزات',travel:'سفر',other:'سایر'};
 // Full-to-Full: litres between two full tanks / distance; segments with an unrecorded refuel are skipped
 function cons(){const f=[...S.fuel].sort((a,b)=>a.km-b.km||a.date.localeCompare(b.date)),o=[];let b=null,l=0,gap=false;
-for(const e of f){if(b===null){if(e.full)b=e.km;continue}l+=+e.l;gap=gap||e.miss;
-if(e.full){if(!gap&&e.km>b)o.push({date:e.date,d:e.km-b,l,v:l/(e.km-b)*100});b=e.km;l=0;gap=false}}return o}
+for(const e of f){if(b===null){if(e.full)b=+e.km;continue}l+=+e.l;gap=gap||e.miss;
+if(e.full){if(!gap&&+e.km>b)o.push({date:e.date,d:e.km-b,l,v:l/(e.km-b)*100});b=+e.km;l=0;gap=false}}return o}
 function ledger(){return[...S.fuel.map(e=>({d:e.date,a:+e.total||0,t:'سوخت'})),
 ...S.ops.map(e=>({d:e.date,a:(+e.labor||0)+(+e.parts||0),t:cats[e.cat]})),
 ...S.exp.map(e=>({d:e.date,a:+e.amount||0,t:ecats[e.cat]}))].filter(x=>x.a>0)}
@@ -215,7 +217,11 @@ $('#nav').innerHTML=nv.map(([k,t,i])=>`<button class="${tab===k?'on':''}" data-t
 $('#app').innerHTML=(recovery?'<div class="card err">داده‌های قبلی قابل خواندن نیستند. فایل اصلی دست‌نخورده است؛ از بخش بیشتر، پشتیبان را بازیابی کنید.</div>':'')+({home,ops,fuel,exp,more})[tab]()}
 const money=n=>num(n)+' '+esc(S.cur);
 function lastOp(){let b=null;for(const e of S.ops)if(!b||e.date>=b.date)b=e;return b}
-function home(){const c=cons(),avg=c.length?c.reduce((a,x)=>a+x.l,0)/c.reduce((a,x)=>a+x.d,0)*100:null,
+function averageFuel(c){
+ const distance=c.reduce((a,x)=>a+x.d,0);
+ return distance?c.reduce((a,x)=>a+x.l,0)/distance*100:null;
+}
+function home(){const c=cons(),avg=averageFuel(c),
 L=ledger(),tot=L.reduce((a,x)=>a+x.a,0),mk=mkey(today()),mon=L.filter(x=>mkey(x.d)===mk).reduce((a,x)=>a+x.a,0),
 last=lastOp(),
 due=S.sched.map(s=>({s,st:sstat(s)})).filter(x=>x.st[2]<=0).sort((a,b)=>a.st[2]-b.st[2]),
@@ -234,12 +240,19 @@ function ops(){const l=[...S.ops].sort((a,b)=>b.date.localeCompare(a.date));
 return`<h1>عملیات</h1><div class="quick"><button class="btn" data-a="op"><span class="ic">🧰</span>عملیات</button><button class="btn" data-a="oil"><span class="ic">🛢️</span>تعویض روغن</button></div>
 ${l.map(e=>`<div class="card row" data-a="${oilType(e)?'oil':'op'}" data-i="${e.id}"><div>${esc(e.title)}<div class="mu">${cats[e.cat]} · ${dt(e.date)}${e.km?' · '+num(e.km)+' کم':''}</div></div><b>${(+e.labor||0)+(+e.parts||0)?num((+e.labor||0)+(+e.parts||0)):''}</b></div>`).join('')||'<div class="card">خالی است.</div>'}
 <h2>سرویس‌های دوره‌ای</h2><div class="mu">با انتخاب «سرویس دوره‌ای» در فرم عملیات، کیلومتر و تاریخ آخرین سرویس خودکار به‌روز می‌شود؛ بازه کیلومتری و زمانی را هم همان‌جا می‌توانید تعیین کنید.</div><div class="card">${S.sched.map(s=>{const st=sstat(s);return`<div class="row" data-a="sched" data-i="${s.id}"><span>${esc(s.name)}<div class="mu">آخرین: ${dt(s.ld)}${s.lk!==''?' · '+num(s.lk)+' کم':''}</div>${sub(s)}</span><span class="tag ${st[1]}">${st[0]}</span></div>`}).join('')}</div>`}
-function fuel(){const c=cons(),l=[...S.fuel].sort((a,b)=>b.km-a.km),max=Math.max(1,...c.map(x=>x.v));
+function fuel(){const c=cons(),l=[...S.fuel].sort((a,b)=>b.km-a.km),max=c.reduce((m,x)=>Math.max(m,x.v),0);
 const lit=S.fuel.reduce((a,x)=>a+ +x.l,0),cost=S.fuel.reduce((a,x)=>a+(+x.total||0),0);
 return`<h1>سوخت</h1><div class="quick"><button class="btn" data-a="fuel"><span class="ic">⛽</span>سوخت‌گیری</button></div>
-<div class="card"><div class="mu">مصرف هر بازه (لیتر در ۱۰۰ کیلومتر)</div>${c.length?`<div class="bars">${c.map(x=>`<i style="height:${x.v/max*100}%" title="${x.v.toFixed(2)}"></i>`).join('')}</div><div class="mu">${c.map(x=>num(x.v)).join(' · ')}</div>`:'<div>برای محاسبه‌ی دقیق، دست‌کم دو باک پُر پشت‌سرهم و بدون سوخت‌گیری جاافتاده لازم است.</div>'}
-<div class="mu">مجموع ${num(lit)} لیتر · ${money(cost)}${lit?' · میانگین قیمت '+num(cost/lit):''}</div></div>
-${l.map(e=>`<div class="card row" data-a="fuel" data-i="${e.id}"><div>${num(e.l)} لیتر <span class="tag">${e.full?'پُر':'ناقص'}</span><div class="mu">${dt(e.date)} · ${num(e.km)} کم${e.station?' · '+esc(e.station):''}</div></div><b>${e.total?num(e.total):''}</b></div>`).join('')}`}
+<div class="card"><strong>مصرف سوخت</strong>
+<div class="mu">لیتر در ۱۰۰ کیلومتر</div>
+${c.length?`<div class="big">میانگین ${num(averageFuel(c))}</div>
+${c.slice().reverse().map(x=>`<div class="fuelRange">
+<header><span>${esc(dt(x.date))}</span><strong>${num(x.v)}</strong></header>
+<div class="fuelTrack" aria-hidden="true"><i style="width:${x.v/max*100}%"></i></div>
+<div class="mu">${num(x.l)} لیتر در ${num(x.d)} کیلومتر</div></div>`).join('')}`:
+'<p>برای محاسبه، دو بار باک را پُر کنید و همهٔ سوخت‌گیری‌های بین آن‌ها را هم ثبت کنید.</p>'}
+<div class="mu">مجموع ${num(lit)} لیتر · ${money(cost)}</div></div>
+${l.map(e=>`<div class="card row" data-a="fuel" data-i="${e.id}"><div>${num(e.l)} لیتر <span class="tag">${e.full?'پُر':'ناقص'}</span><div class="mu">${dt(e.date)} · ${num(e.km)} کیلومتر${e.station?' · '+esc(e.station):''}</div></div><b>${e.total?num(e.total):''}</b></div>`).join('')}`}
 function exp(){const L=ledger(),by={};L.forEach(x=>{const k=mkey(x.d);by[k]=(by[k]||0)+x.a});
 const ks=Object.keys(by).sort().reverse(),l=[...S.exp].sort((a,b)=>b.date.localeCompare(a.date));
 return`<h1>هزینه‌ها</h1><div class="quick"><button class="btn" data-a="exp"><span class="ic">$</span>هزینه</button></div>
